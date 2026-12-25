@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e242d"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <rect x="28" y="28" width="456" height="456" rx="76" fill="none" stroke="url(#gold)" stroke-width="10"/>
+  <path d="M256 82 L404 134 L390 318 C382 372 326 416 256 440 C186 416 130 372 122 318 L108 134 Z" fill="url(#sky)" stroke="url(#gold)" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M128 326 Q196 276 262 312 Q324 282 384 316 L384 334 Q326 392 256 424 Q186 392 128 334 Z" fill="#2f5e2e"/>
+  <path d="M214 402 L262 316 L282 316 L296 408 Z" fill="#1e293b"/>
+  <text x="256" y="268" text-anchor="middle" font-family="Barlow Condensed, Impact, Arial Black, sans-serif" font-size="168" font-weight="900" fill="#f8fafc" stroke="#0f172a" stroke-width="10" paint-order="stroke">JL</text>
+</svg>

@@ -1,0 +1,6 @@
+{
+  "name": "Jharkhand Life – Open World",
+  "description": "A realistic 3D open-world life simulator set in Medininagar (Daltonganj), Palamu, Jharkhand with vehicles, NPCs, Hindi dialogues, shops, traffic, weather, and missions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
