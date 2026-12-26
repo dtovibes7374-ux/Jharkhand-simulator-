@@ -60335,8 +60335,9 @@ var GameEngine = class {
 		this.renderer.outputColorSpace = SRGBColorSpace;
 		this.renderer.toneMapping = 4;
 		this.renderer.toneMappingExposure = 1.08;
+		const maxDefaultDpr = window.matchMedia("(pointer: coarse)").matches || Math.min(window.innerWidth, window.innerHeight) < 768 ? 1.5 : 1.8;
 		this.renderer.setSize(w, h);
-		this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.8));
+		this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, maxDefaultDpr));
 		this.renderer.shadowMap.enabled = !this.isSoftwareGl;
 		this.renderer.shadowMap.type = 2;
 		container.appendChild(this.renderer.domElement);
@@ -63186,6 +63187,30 @@ var Map$1 = createLucideIcon("map", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Maximize = createLucideIcon("maximize", [
+	["path", {
+		d: "M8 3H5a2 2 0 0 0-2 2v3",
+		key: "1dcmit"
+	}],
+	["path", {
+		d: "M21 8V5a2 2 0 0 0-2-2h-3",
+		key: "1e4gt3"
+	}],
+	["path", {
+		d: "M3 16v3a2 2 0 0 0 2 2h3",
+		key: "wsl5sc"
+	}],
+	["path", {
+		d: "M16 21h3a2 2 0 0 0 2-2v-3",
+		key: "18trek"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Megaphone = createLucideIcon("megaphone", [
 	["path", {
 		d: "M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z",
@@ -63220,6 +63245,30 @@ var Navigation = createLucideIcon("navigation", [["polygon", {
 	points: "3 11 22 2 13 21 11 13 3 11",
 	key: "1ltx0t"
 }]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Package = createLucideIcon("package", [
+	["path", {
+		d: "M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z",
+		key: "1a0edw"
+	}],
+	["path", {
+		d: "M12 22V12",
+		key: "d0xqtd"
+	}],
+	["polyline", {
+		points: "3.29 7 12 12 20.71 7",
+		key: "ousv84"
+	}],
+	["path", {
+		d: "m7.5 4.27 9 5.15",
+		key: "1c824w"
+	}]
+]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -63459,6 +63508,19 @@ var ShieldAlert = createLucideIcon("shield-alert", [
 		key: "1drbdi"
 	}]
 ]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ShieldCheck = createLucideIcon("shield-check", [["path", {
+	d: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
+	key: "oel41y"
+}], ["path", {
+	d: "m9 12 2 2 4-4",
+	key: "dzmm74"
+}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -65306,8 +65368,11 @@ function useOnlineStatus() {
 	return isOnline;
 }
 // src/game/pwa/PWAInstallButton.tsx
+var GAME_VERSION = "1.0.0";
+var ANDROID_PACKAGE_ID = "com.abhishagaming.jharkhandlife";
 var ANDROID_ZIP_PATH = "/downloads/jharkhand-life-android-project.zip";
 var ANDROID_ZIP_NAME = "jharkhand-life-android-project.zip";
+var ANDROID_ZIP_SIZE_LABEL = "2.8 MB";
 var OfflineIndicator = () => {
 	if (useOnlineStatus()) return null;
 	return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
@@ -65331,7 +65396,7 @@ var PWAInstallButton = ({ compact = false }) => {
 		className: `flex items-center justify-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-950/60 font-semibold text-emerald-200 transition hover:bg-emerald-900/60 ${compact ? "min-h-[38px] px-3 text-xs" : "min-h-[42px] px-4 text-xs"}`,
 		children: [/* @__PURE__ */ import_jsx_runtime.jsx(Smartphone, { className: "h-4 w-4 shrink-0" }), "Install on iOS"]
 	}), showIOSGuide && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-		className: "fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4",
+		className: "fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-4",
 		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 			className: "w-full max-w-sm rounded-xl border border-amber-500/40 bg-zinc-900 p-5 text-zinc-100 shadow-2xl",
 			children: [
@@ -65375,11 +65440,12 @@ var PWAInstallButton = ({ compact = false }) => {
 	})] });
 	return null;
 };
-var AndroidExportButton = ({ compact = false }) => {
-	const [open, setOpen] = import_react$1.useState(false);
+var AndroidExportModal = ({ onClose }) => {
+	const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 	const [busy, setBusy] = import_react$1.useState(null);
 	const [statusMsg, setStatusMsg] = import_react$1.useState(null);
 	const [copied, setCopied] = import_react$1.useState(false);
+	const [activeTab, setActiveTab] = import_react$1.useState("install");
 	const directUrl = typeof window !== "undefined" ? `${window.location.origin}${ANDROID_ZIP_PATH}` : ANDROID_ZIP_PATH;
 	const fetchZipBlob = async () => {
 		const res = await fetch(ANDROID_ZIP_PATH, { cache: "no-store" });
@@ -65402,7 +65468,7 @@ var AndroidExportButton = ({ compact = false }) => {
 			window.setTimeout(() => URL.revokeObjectURL(blobUrl), 8e3);
 			setStatusMsg("Download started. Check your phone Downloads folder.");
 		} catch {
-			setStatusMsg("Could not download inside this preview. Tap Copy Link and open in Chrome.");
+			setStatusMsg("Preview blocked direct download — tap Copy ZIP Link and open in Chrome.");
 		} finally {
 			setBusy(null);
 		}
@@ -65417,13 +65483,13 @@ var AndroidExportButton = ({ compact = false }) => {
 			if (nav.share && (!nav.canShare || nav.canShare({ files: [file] }))) {
 				await nav.share({
 					title: "JHARKHAND LIFE Android Project",
-					text: "Android Studio WebView project ZIP for JHARKHAND LIFE (com.abhishagaming.jharkhandlife)",
+					text: `Android Studio project ZIP for JHARKHAND LIFE v${GAME_VERSION} (${ANDROID_PACKAGE_ID})`,
 					files: [file]
 				});
 				setStatusMsg("Shared / saved successfully.");
-			} else setStatusMsg("Share sheet unavailable on this browser — use Download or Copy Link.");
+			} else setStatusMsg("Share sheet unavailable on this browser — use Download or Copy ZIP Link.");
 		} catch (err) {
-			if (err?.name !== "AbortError") setStatusMsg("Share cancelled or unavailable — use Copy Link in Chrome.");
+			if (err?.name !== "AbortError") setStatusMsg("Share cancelled or unavailable — tap Copy ZIP Link and open in Chrome.");
 		} finally {
 			setBusy(null);
 		}
@@ -65438,112 +65504,337 @@ var AndroidExportButton = ({ compact = false }) => {
 			setStatusMsg(directUrl);
 		}
 	};
-	return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-		type: "button",
-		onClick: () => setOpen(true),
-		className: `flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/40 bg-zinc-900/80 font-semibold text-amber-200 transition hover:bg-zinc-800 ${compact ? "min-h-[38px] px-3 text-xs" : "min-h-[42px] px-3.5 text-xs"}`,
-		children: [/* @__PURE__ */ import_jsx_runtime.jsx(Smartphone, { className: "h-4 w-4 shrink-0 text-amber-400" }), "ANDROID EXPORT"]
-	}), open && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-		className: "fixed inset-0 z-[80] flex items-center justify-center bg-black/85 p-3",
+	const handleFullscreen = async () => {
+		try {
+			if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+				await document.documentElement.requestFullscreen();
+				const scr = screen;
+				if (scr.orientation?.lock) await scr.orientation.lock("landscape").catch(() => {});
+			}
+		} catch {
+			setStatusMsg("Rotate your phone to landscape and tap fullscreen in Chrome menu.");
+		}
+	};
+	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+		className: "fixed inset-0 z-[85] flex items-center justify-center bg-black/85 p-3",
 		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-			className: "hud-surface-strong flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl text-zinc-100",
-			children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-				className: "flex items-center justify-between border-b border-white/10 px-4 py-3",
-				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("h3", {
-					className: "font-display text-xl font-bold text-amber-300",
-					children: "Android Project & PWA Export"
-				}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
-					className: "text-[11px] text-slate-300",
-					children: "com.abhishagaming.jharkhandlife · v1.0.0 · Landscape WebView"
-				})] }), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
-					type: "button",
-					onClick: () => setOpen(false),
-					className: "flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg bg-white/10 hover:bg-white/20",
-					"aria-label": "Close",
-					children: /* @__PURE__ */ import_jsx_runtime.jsx(X, { className: "h-4 w-4" })
-				})]
-			}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-				className: "space-y-3 overflow-y-auto p-4 text-xs",
-				children: [
-					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-						className: "grid grid-cols-2 gap-2",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-							className: "rounded-lg border border-emerald-500/30 bg-emerald-950/30 p-2.5",
-							children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-								className: "text-[10px] uppercase tracking-wider text-emerald-300",
-								children: "Android ZIP Source"
-							}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-								className: "mt-0.5 font-bold text-white",
-								children: "Ready (2.8 MB)"
-							})]
-						}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-							className: "rounded-lg border border-amber-500/30 bg-amber-950/30 p-2.5",
-							children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-								className: "text-[10px] uppercase tracking-wider text-amber-300",
-								children: "APK / AAB Binary"
-							}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-								className: "mt-0.5 font-bold text-white",
-								children: "Build in Android Studio"
-							})]
-						})]
-					}),
-					/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+			className: "hud-surface-strong flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-xl text-zinc-100 shadow-2xl",
+			children: [
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "flex items-center justify-between border-b border-white/10 px-4 py-3",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex items-center gap-3",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx("img", {
+							src: "/pwa-192x192.png",
+							alt: "JHARKHAND LIFE",
+							className: "h-11 w-11 shrink-0 rounded-lg border border-amber-400/50 object-cover"
+						}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("h3", {
+							className: "font-display text-xl font-bold leading-tight text-amber-300",
+							children: "Download & Install Game"
+						}), /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+							className: "text-[11px] text-slate-300",
+							children: [
+								"v",
+								GAME_VERSION,
+								" · ",
+								ANDROID_PACKAGE_ID,
+								" · Landscape"
+							]
+						})] })]
+					}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
 						type: "button",
-						disabled: busy !== null,
-						onClick: handleMobileDownload,
-						className: "flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-amber-500 font-bold text-slate-950 hover:bg-amber-400 active:scale-[0.99] disabled:opacity-60",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsx(Download, { className: "h-4 w-4" }), busy === "download" ? "Downloading ZIP..." : "Download Android Project (.zip · 2.8 MB)"]
-					}),
-					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-						className: "grid grid-cols-2 gap-2",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-							type: "button",
-							disabled: busy !== null,
-							onClick: handleShareSave,
-							className: "flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-950/50 font-semibold text-sky-200 hover:bg-sky-900/50 disabled:opacity-60",
-							children: [/* @__PURE__ */ import_jsx_runtime.jsx(Share2, { className: "h-3.5 w-3.5" }), busy === "share" ? "Preparing..." : "Share / Save File"]
-						}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-							type: "button",
-							onClick: handleCopyLink,
-							className: "flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/10 font-semibold text-white hover:bg-white/20",
-							children: [copied ? /* @__PURE__ */ import_jsx_runtime.jsx(Check, { className: "h-3.5 w-3.5 text-emerald-400" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Copy, { className: "h-3.5 w-3.5" }), copied ? "Link Copied" : "Copy ZIP Link"]
-						})]
-					}),
-					statusMsg && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-						className: "rounded-lg border border-amber-400/30 bg-amber-950/40 px-3 py-2 text-[11px] text-amber-200 break-all",
-						children: statusMsg
-					}),
-					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-						className: "space-y-1.5 rounded-lg border border-white/10 bg-black/40 p-3 font-mono text-[11px] text-slate-200",
+						onClick: onClose,
+						className: "flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg bg-white/10 hover:bg-white/20",
+						"aria-label": "Close",
+						children: /* @__PURE__ */ import_jsx_runtime.jsx(X, { className: "h-4 w-4" })
+					})]
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "grid grid-cols-2 gap-1 border-b border-white/10 bg-black/30 p-2",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+						type: "button",
+						onClick: () => setActiveTab("install"),
+						className: `min-h-[36px] rounded-md text-xs font-bold transition ${activeTab === "install" ? "bg-amber-500 text-slate-950" : "bg-white/5 text-slate-300 hover:bg-white/10"}`,
+						children: "Install & Export ZIP"
+					}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+						type: "button",
+						onClick: () => setActiveTab("guide"),
+						className: `min-h-[36px] rounded-md text-xs font-bold transition ${activeTab === "guide" ? "bg-amber-500 text-slate-950" : "bg-white/5 text-slate-300 hover:bg-white/10"}`,
+						children: "APK / AAB Build Guide"
+					})]
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+					className: "space-y-3 overflow-y-auto p-4 text-xs",
+					children: activeTab === "install" ? /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "grid grid-cols-3 gap-2 text-center",
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "rounded-lg border border-emerald-500/35 bg-emerald-950/35 p-2",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "text-[10px] uppercase tracking-wider text-emerald-300",
+										children: "Web App (PWA)"
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "mt-0.5 text-xs font-bold text-white",
+										children: "Install Ready"
+									})]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "rounded-lg border border-sky-500/35 bg-sky-950/35 p-2",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "text-[10px] uppercase tracking-wider text-sky-300",
+										children: "Android ZIP"
+									}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "mt-0.5 text-xs font-bold text-white",
+										children: [ANDROID_ZIP_SIZE_LABEL, " Ready"]
+									})]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "rounded-lg border border-amber-500/35 bg-amber-950/35 p-2",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "text-[10px] uppercase tracking-wider text-amber-300",
+										children: "APK / AAB"
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "mt-0.5 text-xs font-bold text-white",
+										children: "Build Required"
+									})]
+								})
+							]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "rounded-lg border border-emerald-500/30 bg-emerald-950/25 p-3 space-y-2",
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex items-center justify-between gap-2",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "flex items-center gap-1.5 font-bold text-emerald-300",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx(ShieldCheck, { className: "h-4 w-4 shrink-0" }), "Play Fullscreen Offline on Android Now"]
+									}), /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+										className: "font-mono text-[10px] text-emerald-200/80",
+										children: ["v", GAME_VERSION]
+									})]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+									className: "text-[11px] leading-relaxed text-slate-300",
+									children: isInstalled ? "Already installed on your device! Launch JHARKHAND LIFE anytime from your home screen." : isIOS ? "Tap Safari Share → Add to Home Screen to play fullscreen." : "Install directly via Chrome on Android for home-screen icon, landscape fullscreen, and offline local saves."
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex flex-wrap gap-2",
+									children: [isInstallable && !isInstalled && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+										type: "button",
+										onClick: install,
+										className: "flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 font-bold text-slate-950 hover:bg-emerald-400 active:scale-[0.99]",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx(Download, { className: "h-4 w-4" }), "Install on Phone Now"]
+									}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+										type: "button",
+										onClick: handleFullscreen,
+										className: "flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 font-semibold text-white hover:bg-white/20",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx(Maximize, { className: "h-4 w-4 text-amber-300" }), "Fullscreen Landscape"]
+									})]
+								})
+							]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "space-y-2 rounded-lg border border-amber-500/30 bg-zinc-950/60 p-3",
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex items-center gap-1.5 font-bold text-amber-300",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(Package, { className: "h-4 w-4 shrink-0" }), "Android Studio Project Export (Offline WebView Wrapper)"]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+									className: "text-[11px] leading-relaxed text-slate-300",
+									children: [
+										"This cloud workspace does not include Java or the Android SDK, so a compiled",
+										" ",
+										/* @__PURE__ */ import_jsx_runtime.jsx("code", { children: ".apk" }),
+										" / ",
+										/* @__PURE__ */ import_jsx_runtime.jsx("code", { children: ".aab" }),
+										" binary cannot be built here. Download the complete, pre-configured Android project ZIP (with your full 3D game bundled inside) to compile a signed APK & Google Play AAB."
+									]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									disabled: busy !== null,
+									onClick: handleMobileDownload,
+									className: "flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-amber-500 font-bold text-slate-950 hover:bg-amber-400 active:scale-[0.99] disabled:opacity-60",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(Download, { className: "h-4 w-4" }), busy === "download" ? "Downloading ZIP..." : `Download Android Project (.zip · ${ANDROID_ZIP_SIZE_LABEL})`]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "grid grid-cols-2 gap-2",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+										type: "button",
+										disabled: busy !== null,
+										onClick: handleShareSave,
+										className: "flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-950/50 font-semibold text-sky-200 hover:bg-sky-900/50 disabled:opacity-60",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx(Share2, { className: "h-3.5 w-3.5" }), busy === "share" ? "Preparing..." : "Share / Save File"]
+									}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+										type: "button",
+										onClick: handleCopyLink,
+										className: "flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/10 font-semibold text-white hover:bg-white/20",
+										children: [copied ? /* @__PURE__ */ import_jsx_runtime.jsx(Check, { className: "h-3.5 w-3.5 text-emerald-400" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Copy, { className: "h-3.5 w-3.5" }), copied ? "Link Copied" : "Copy ZIP Link"]
+									})]
+								}),
+								statusMsg && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "break-all rounded-lg border border-amber-400/30 bg-amber-950/40 px-3 py-2 text-[11px] text-amber-200",
+									children: statusMsg
+								})
+							]
+						})
+					] }) : /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "space-y-3 text-[11px] leading-relaxed text-slate-300",
 						children: [
-							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-								className: "text-amber-300",
-								children: "# Build APK / AAB on PC (Android Studio)"
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "rounded-lg border border-white/10 bg-black/35 p-3",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "mb-1.5 font-bold text-emerald-300",
+									children: "Method A: Build Real APK & AAB With No PC (GitHub Actions)"
+								}), /* @__PURE__ */ import_jsx_runtime.jsxs("ol", {
+									className: "list-decimal space-y-1 pl-4",
+									children: [
+										/* @__PURE__ */ import_jsx_runtime.jsx("li", { children: "Sync or push this project to a free GitHub repository." }),
+										/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [
+											"Open your repo on GitHub → ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Actions" }),
+											" →",
+											" ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Build Android APK (JHARKHAND LIFE)" }),
+											"."
+										] }),
+										/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [
+											"Tap ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Run workflow" }),
+											". It builds both",
+											" ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "app-debug.apk" }),
+											" (direct phone install) and",
+											" ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "app-release.aab" }),
+											" (Google Play Store bundle)."
+										] }),
+										/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [
+											"Optional: add ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("code", { children: "ANDROID_KEYSTORE_BASE64" }),
+											",",
+											" ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("code", { children: "ANDROID_KEYSTORE_PASSWORD" }),
+											", ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("code", { children: "ANDROID_KEY_ALIAS" }),
+											", and",
+											" ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("code", { children: "ANDROID_KEY_PASSWORD" }),
+											" in GitHub Secrets for signed release APKs."
+										] })
+									]
+								})]
 							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("div", { children: "unzip jharkhand-life-android-project.zip" }),
-							/* @__PURE__ */ import_jsx_runtime.jsx("div", { children: "cd android && chmod +x build-android.sh" }),
-							/* @__PURE__ */ import_jsx_runtime.jsx("div", { children: "./build-android.sh release" })
-						]
-					}),
-					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-						className: "rounded-lg border border-white/10 bg-white/5 p-3 text-[11px] leading-relaxed text-slate-300",
-						children: [
-							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-								className: "mb-1 font-bold text-white",
-								children: "If embedded preview blocks downloads:"
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "rounded-lg border border-white/10 bg-black/35 p-3",
+								children: [
+									/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "mb-1.5 font-bold text-amber-300",
+										children: "Method B: Build Signed APK & AAB on PC (Android Studio)"
+									}),
+									/* @__PURE__ */ import_jsx_runtime.jsxs("ol", {
+										className: "list-decimal space-y-1 pl-4",
+										children: [
+											/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [
+												"Download and extract ",
+												/* @__PURE__ */ import_jsx_runtime.jsx("code", { children: ANDROID_ZIP_NAME }),
+												"."
+											] }),
+											/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [
+												"Open the ",
+												/* @__PURE__ */ import_jsx_runtime.jsx("code", { children: "android/" }),
+												" folder in ",
+												/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Android Studio" }),
+												" (JDK 17 + SDK 34)."
+											] }),
+											/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [
+												"For testing: ",
+												/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Build → Build Bundle(s) / APK(s) → Build APK(s)" }),
+												"."
+											] }),
+											/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [
+												"For Play Store: ",
+												/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Build → Generate Signed Bundle / APK → Android App Bundle (.aab)" }),
+												"."
+											] })
+										]
+									}),
+									/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "mt-2 rounded bg-black/50 p-2 font-mono text-[10px] text-amber-200",
+										children: "cd android && chmod +x build-android.sh && ./build-android.sh release"
+									})
+								]
 							}),
-							"Tap ",
-							/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Copy ZIP Link" }),
-							" and paste it into ",
-							/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Chrome on your phone" }),
-							", or open the shared app URL directly outside the preview frame."
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "rounded-lg border border-white/10 bg-black/35 p-3",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "mb-1.5 font-bold text-sky-300",
+									children: "How to Install the Built APK on Android"
+								}), /* @__PURE__ */ import_jsx_runtime.jsxs("ol", {
+									className: "list-decimal space-y-1 pl-4",
+									children: [
+										/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [
+											"Tap the downloaded ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("code", { children: "app-debug.apk" }),
+											" file in your phone's Files or Downloads app."
+										] }),
+										/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [
+											"If prompted, allow ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Install unknown apps" }),
+											" for your browser/file manager."
+										] }),
+										/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [
+											"Tap ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Install" }),
+											", then open ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "JHARKHAND LIFE" }),
+											" in fullscreen landscape."
+										] })
+									]
+								})]
+							})
 						]
 					})
+				})
+			]
+		})
+	});
+};
+var DownloadInstallGameButton = ({ compact = false }) => {
+	const [open, setOpen] = import_react$1.useState(false);
+	return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [compact ? /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+		type: "button",
+		onClick: () => setOpen(true),
+		className: "flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-emerald-400/50 bg-gradient-to-r from-emerald-700 to-emerald-600 px-3 text-xs font-bold text-white shadow-md transition hover:brightness-110 active:scale-95",
+		children: [/* @__PURE__ */ import_jsx_runtime.jsx(Download, { className: "h-3.5 w-3.5 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "INSTALL / APK" })]
+	}) : /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+		type: "button",
+		onClick: () => setOpen(true),
+		className: "flex min-h-[50px] items-center gap-2.5 rounded-lg border border-emerald-300/60 bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-left text-white shadow-[0_6px_20px_rgba(16,185,129,0.3)] transition hover:brightness-110 active:scale-95",
+		children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+			className: "flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-black/25",
+			children: /* @__PURE__ */ import_jsx_runtime.jsx(Download, { className: "h-4 w-4 text-emerald-100" })
+		}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+			className: "leading-tight",
+			children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: "text-xs font-extrabold tracking-wide uppercase whitespace-nowrap",
+				children: "Download & Install Game"
+			}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "text-[10px] font-medium text-emerald-100/90 tabular-nums whitespace-nowrap",
+				children: [
+					"Android v",
+					GAME_VERSION,
+					" · ",
+					ANDROID_ZIP_SIZE_LABEL,
+					" ZIP · PWA"
 				]
 			})]
-		})
-	})] });
+		})]
+	}), open && /* @__PURE__ */ import_jsx_runtime.jsx(AndroidExportModal, { onClose: () => setOpen(false) })] });
 };
+var AndroidExportButton = DownloadInstallGameButton;
 // src/game/ui/GameOverlays.tsx
 function MainMenuOverlay() {
 	const screen = useGameStore((s) => s.screen);
@@ -65557,16 +65848,16 @@ function MainMenuOverlay() {
 	const pushNotification = useGameStore((s) => s.pushNotification);
 	if (screen !== "menu" || overlay !== "none") return null;
 	return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-		className: "fixed inset-0 z-40 flex flex-col justify-between p-5 sm:p-10 pointer-events-auto bg-gradient-to-t from-[#0d1117]/92 via-[#0d1117]/35 to-[#0d1117]/55",
+		className: "fixed inset-0 z-40 flex flex-col justify-between p-4 sm:p-10 pointer-events-auto bg-gradient-to-t from-[#0d1117]/92 via-[#0d1117]/35 to-[#0d1117]/55",
 		children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-			className: "flex items-start justify-between",
+			className: "flex flex-col sm:flex-row sm:items-start justify-between gap-3",
 			children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [
 				/* @__PURE__ */ import_jsx_runtime.jsx("p", {
 					className: "text-xs font-semibold tracking-widest uppercase text-amber-400",
 					children: "Medininagar · Daltonganj · Palamu"
 				}),
 				/* @__PURE__ */ import_jsx_runtime.jsx("h1", {
-					className: "font-display text-5xl sm:text-7xl font-extrabold tracking-tight text-white leading-none mt-1",
+					className: "font-display text-4xl sm:text-7xl font-extrabold tracking-tight text-white leading-none mt-1",
 					children: "JHARKHAND LIFE"
 				}),
 				/* @__PURE__ */ import_jsx_runtime.jsxs("p", {
@@ -65578,8 +65869,8 @@ function MainMenuOverlay() {
 					]
 				})
 			] }), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-				className: "flex flex-wrap items-center justify-end gap-2",
-				children: [/* @__PURE__ */ import_jsx_runtime.jsx(PWAInstallButton, {}), /* @__PURE__ */ import_jsx_runtime.jsx(AndroidExportButton, {})]
+				className: "flex flex-wrap items-center justify-start sm:justify-end gap-2",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsx(DownloadInstallGameButton, {}), /* @__PURE__ */ import_jsx_runtime.jsx(PWAInstallButton, {})]
 			})]
 		}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 			className: "flex flex-col sm:flex-row sm:items-end justify-between gap-4",

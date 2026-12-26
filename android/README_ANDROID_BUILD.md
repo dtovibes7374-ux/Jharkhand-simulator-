@@ -14,9 +14,12 @@
 
 ## Option 0: Build Real APK on Your Phone (No PC Needed via GitHub Actions)
 1. Push/sync this project to a free GitHub repository.
-2. Open your repository on GitHub → **Actions** tab → **Build Android APK (JHARKHAND LIFE)**.
+2. Open your repository on GitHub → **Actions** tab → **Build Android APK & Play Store AAB**.
 3. Tap **Run workflow** (or wait for the automatic build on push).
-4. Once green, download **`JHARKHAND-LIFE-APK`** (`app-debug.apk`) directly onto your Android phone and tap it to install.
+4. Once green, download:
+   - **`JHARKHAND-LIFE-DEBUG-APK`** (`app-debug.apk`) directly onto your Android phone and tap it to install.
+   - **`JHARKHAND-LIFE-RELEASE-APK`** & **`JHARKHAND-LIFE-PLAY-AAB`** (`.aab` for Google Play Console).
+5. *(Optional signing)* Add `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` under **Settings → Secrets and variables → Actions** to automatically sign the release APK and AAB.
 
 ## Option 1: Build APK / AAB in Android Studio (Recommended)
 1. Install **Android Studio** (JDK 17 + Android SDK 34 included).

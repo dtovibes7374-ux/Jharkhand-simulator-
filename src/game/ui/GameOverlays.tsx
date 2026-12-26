@@ -30,7 +30,11 @@ import {
 } from '../GameState';
 import { VEHICLE_CATALOG } from '../vehicles/VehicleCatalog';
 import { MISSIONS } from '../missions/MissionManager';
-import { AndroidExportButton, PWAInstallButton } from '../pwa/PWAInstallButton';
+import {
+  AndroidExportButton,
+  DownloadInstallGameButton,
+  PWAInstallButton,
+} from '../pwa/PWAInstallButton';
 
 export function MainMenuOverlay() {
   const screen = useGameStore((s) => s.screen);
@@ -46,22 +50,22 @@ export function MainMenuOverlay() {
   if (screen !== 'menu' || overlay !== 'none') return null;
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col justify-between p-5 sm:p-10 pointer-events-auto bg-gradient-to-t from-[#0d1117]/92 via-[#0d1117]/35 to-[#0d1117]/55">
-      <div className="flex items-start justify-between">
+    <div className="fixed inset-0 z-40 flex flex-col justify-between p-4 sm:p-10 pointer-events-auto bg-gradient-to-t from-[#0d1117]/92 via-[#0d1117]/35 to-[#0d1117]/55">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold tracking-widest uppercase text-amber-400">
             Medininagar · Daltonganj · Palamu
           </p>
-          <h1 className="font-display text-5xl sm:text-7xl font-extrabold tracking-tight text-white leading-none mt-1">
+          <h1 className="font-display text-4xl sm:text-7xl font-extrabold tracking-tight text-white leading-none mt-1">
             JHARKHAND LIFE
           </h1>
           <p className="text-xs sm:text-sm text-amber-200/90 mt-1 font-semibold uppercase tracking-widest">
             {playerName} · {houseName}
           </p>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-start sm:justify-end gap-2">
+          <DownloadInstallGameButton />
           <PWAInstallButton />
-          <AndroidExportButton />
         </div>
       </div>
 
