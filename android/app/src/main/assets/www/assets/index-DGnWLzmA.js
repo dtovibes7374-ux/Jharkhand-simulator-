@@ -69407,24 +69407,35 @@ var AndroidExportModal = ({ onClose }) => {
 								}), /* @__PURE__ */ import_jsx_runtime.jsxs("ol", {
 									className: "list-decimal space-y-1 pl-4",
 									children: [
-										/* @__PURE__ */ import_jsx_runtime.jsx("li", { children: "Sync or push this project to a free GitHub repository." }),
+										/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [
+											"Sync/push this project to your GitHub repo:",
+											" ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("code", { children: "dtovibes7374-ux/Jharkhand-simulator-" }),
+											"."
+										] }),
 										/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [
 											"Open your repo on GitHub → ",
 											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Actions" }),
 											" →",
 											" ",
-											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Build Android APK (JHARKHAND LIFE)" }),
+											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Build Android APK & Play Store AAB" }),
 											"."
 										] }),
 										/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [
-											"Tap ",
+											"Wait for the build (or tap ",
 											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Run workflow" }),
-											". It builds both",
+											"), then scroll to",
 											" ",
-											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "app-debug.apk" }),
-											" (direct phone install) and",
+											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Artifacts" }),
+											" and download",
 											" ",
-											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "app-release.aab" }),
+											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "JHARKHAND-LIFE-DEBUG-APK" }),
+											" (unzip and tap",
+											" ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("code", { children: "app-debug.apk" }),
+											" to install on your phone) or",
+											" ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "JHARKHAND-LIFE-PLAY-AAB" }),
 											" (Google Play Store bundle)."
 										] }),
 										/* @__PURE__ */ import_jsx_runtime.jsxs("li", { children: [

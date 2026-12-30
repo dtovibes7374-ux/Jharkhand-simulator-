@@ -24,8 +24,45 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Set up Android SDK (modern command-line tools)
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_DIR"
+
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMGR="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          else
+            EXISTING_SDKMGR="$(find "$SDK_DIR/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+            if [ -n "$EXISTING_SDKMGR" ]; then
+              SDKMGR="$EXISTING_SDKMGR"
+            else
+              echo "Downloading Android command-line tools..."
+              curl -fsSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+              mkdir -p "$SDK_DIR/cmdline-tools/tmp"
+              unzip -q /tmp/cmdline-tools.zip -d "$SDK_DIR/cmdline-tools/tmp"
+              rm -rf "$SDK_DIR/cmdline-tools/latest"
+              mv "$SDK_DIR/cmdline-tools/tmp/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
+              rm -rf "$SDK_DIR/cmdline-tools/tmp" /tmp/cmdline-tools.zip
+              SDKMGR="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+            fi
+          fi
+
+          chmod +x "$SDKMGR"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMGR")" >> "$GITHUB_PATH"
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+
+          echo "Accepting Android SDK licenses..."
+          set +o pipefail
+          yes | "$SDKMGR" --sdk_root="$SDK_DIR" --licenses > /dev/null
+          set -o pipefail
+
+          echo "Installing required Android SDK packages (matching compileSdk 34 / AGP 8.5.2)..."
+          "$SDKMGR" --sdk_root="$SDK_DIR" \
+            "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
 
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
@@ -62,7 +99,9 @@ jobs:
 
       - name: Build installable debug APK and Google Play AAB
         working-directory: android
-        run: gradle assembleDebug assembleRelease bundleRelease --no-daemon
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          gradle assembleDebug assembleRelease bundleRelease --no-daemon
 
       - name: Upload Debug APK (ready to install on phone)
         uses: actions/upload-artifact@v4
