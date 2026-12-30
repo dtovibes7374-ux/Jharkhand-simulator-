@@ -25,8 +25,13 @@ export class AudioManager {
   private ambienceGain: GainNode | null = null;
   private windGain: GainNode | null = null;
   private waterfallGain: GainNode | null = null;
+  private waterfallSprayGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private musicTimer = 0;
+  private storyMusicEl: HTMLAudioElement | null = null;
+  private currentMusicMood: string | null = null;
+  private dialogueDuckActive = false;
+  private voicesCacheLoaded = false;
 
   private mixer: SoundMixerSettings = {
     master: 0.8,
@@ -40,6 +45,7 @@ export class AudioManager {
   private lastStepTime = 0;
   private lastReverseBeep = 0;
   private lastBirdTime = 0;
+  private lastWfBirdTime = 0;
   private lastThunderTime = 0;
 
   public unlock() {
@@ -144,7 +150,7 @@ export class AudioManager {
       this.windGain.connect(this.envBus);
       windSrc.start();
 
-      // Positional waterfall rushing bed (Tamasin & Maludah Waterfalls)
+      // Positional waterfall rushing bed (all 7 Jharkhand waterfalls)
       const wfSrc = this.ctx.createBufferSource();
       wfSrc.buffer = noiseBuf;
       wfSrc.loop = true;
@@ -157,6 +163,21 @@ export class AudioManager {
       wfFilter.connect(this.waterfallGain);
       this.waterfallGain.connect(this.envBus);
       wfSrc.start();
+
+      // Sparkling high-frequency mist spray shimmer layered over rumble
+      const wfSpraySrc = this.ctx.createBufferSource();
+      wfSpraySrc.buffer = noiseBuf;
+      wfSpraySrc.loop = true;
+      const wfSprayFilter = this.ctx.createBiquadFilter();
+      wfSprayFilter.type = 'bandpass';
+      wfSprayFilter.frequency.value = 2850;
+      wfSprayFilter.Q.value = 0.85;
+      this.waterfallSprayGain = this.ctx.createGain();
+      this.waterfallSprayGain.gain.value = 0;
+      wfSpraySrc.connect(wfSprayFilter);
+      wfSprayFilter.connect(this.waterfallSprayGain);
+      this.waterfallSprayGain.connect(this.envBus);
+      wfSpraySrc.start();
 
       // Gentle ambient drone pad bus for intro/menu
       this.musicGain = this.ctx.createGain();
@@ -177,12 +198,107 @@ export class AudioManager {
     if (this.engineBus) this.engineBus.gain.setTargetAtTime(this.mixer.engine, now, 0.04);
     if (this.envBus) this.envBus.gain.setTargetAtTime(this.mixer.env, now, 0.04);
     if (this.musicBus) this.musicBus.gain.setTargetAtTime(this.mixer.music, now, 0.04);
+    this.syncStoryMusicVolume();
     if (this.mixer.muted && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
       } catch {
         // ignore
       }
+    }
+  }
+
+  private syncStoryMusicVolume() {
+    if (!this.storyMusicEl) return;
+    if (this.mixer.muted) {
+      this.storyMusicEl.volume = 0;
+      return;
+    }
+    const duckFactor = this.dialogueDuckActive ? 0.22 : 0.72;
+    this.storyMusicEl.volume = Math.max(0, Math.min(1, this.mixer.master * this.mixer.music * duckFactor));
+  }
+
+  public setStoryMusicMood(mood: 'thriller' | 'station' | 'mine' | 'race' | 'forest' | 'finale' | null) {
+    if (!mood) {
+      if (this.storyMusicEl) {
+        try {
+          this.storyMusicEl.pause();
+        } catch {
+          // ignore
+        }
+      }
+      this.currentMusicMood = null;
+      return;
+    }
+    if (this.currentMusicMood === mood && this.storyMusicEl) {
+      this.syncStoryMusicVolume();
+      if (this.storyMusicEl.paused && !this.mixer.muted) {
+        this.storyMusicEl.play().catch(() => {});
+      }
+      return;
+    }
+    if (this.storyMusicEl) {
+      try {
+        this.storyMusicEl.pause();
+      } catch {
+        // ignore
+      }
+      this.storyMusicEl = null;
+    }
+    this.currentMusicMood = mood;
+    const el = new Audio(`./audio/story/music/mood_${mood}.mp3`);
+    el.loop = true;
+    this.storyMusicEl = el;
+    this.syncStoryMusicVolume();
+    if (!this.mixer.muted) {
+      el.play().catch(() => {});
+    }
+  }
+
+  public pauseStoryAudio() {
+    this.storyAudioSeq++;
+    try {
+      this.activeAudioEl?.pause();
+      this.storyMusicEl?.pause();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
+    this.dialogueDuckActive = false;
+    this.emitVoiceState(false, 'narrator', 'web_speech_hi');
+  }
+
+  public playSceneTransitionSFX(sfx: 'footsteps' | 'door' | 'bazaar' | 'forest' | 'car_arrive') {
+    this.unlock();
+    if (!this.ctx || !this.envBus || this.mixer.muted) return;
+    const now = this.ctx.currentTime;
+    if (sfx === 'footsteps') {
+      for (let i = 0; i < 4; i++) {
+        this.playTone(92 - i * 4, 0.08, 'triangle', 0.09, this.envBus);
+      }
+    } else if (sfx === 'door') {
+      this.playDoor(true);
+    } else if (sfx === 'car_arrive') {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(110, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.9);
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = 260;
+      g.gain.setValueAtTime(0.08, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+      osc.connect(filt);
+      filt.connect(g);
+      g.connect(this.envBus);
+      osc.start(now);
+      osc.stop(now + 1.05);
+    } else if (sfx === 'forest') {
+      this.playWaterfallBirdChirp(0.95);
+    } else if (sfx === 'bazaar') {
+      this.playTone(440, 0.14, 'sine', 0.03, this.envBus);
+      this.playTone(554, 0.18, 'triangle', 0.025, this.envBus);
     }
   }
 
@@ -193,43 +309,72 @@ export class AudioManager {
   public updateEngine(
     active: boolean,
     speedKmh: number,
-    kind: 'car' | 'bike' | 'truck',
-    isReversing = false
+    kind: 'car' | 'bike' | 'truck' | 'tractor' | 'auto',
+    isReversing = false,
+    rpm01?: number,
+    throttle = 0,
+    nitro = false,
+    engineOn = true
   ) {
     if (!this.initialized || !this.ctx || !this.engineGain || !this.engineOsc || !this.engineSubOsc || !this.engineFilter) {
       return;
     }
     const now = this.ctx.currentTime;
-    if (!active) {
+    if (!active || !engineOn) {
       this.engineGain.gain.setTargetAtTime(0, now, 0.08);
+      if (!active && this.windGain) this.windGain.gain.setTargetAtTime(0.02, now, 0.25);
       return;
     }
-    if (kind === 'truck') {
+    const r = rpm01 !== undefined ? Math.max(0, Math.min(1, rpm01)) : Math.min(1, speedKmh / 110);
+    const loadGain = 0.72 + Math.min(0.45, throttle * 0.35 + (nitro ? 0.28 : 0));
+
+    if (kind === 'tractor') {
+      // Heavy slow chugging agricultural diesel
+      const pitch = 26 + r * 54;
+      this.engineOsc.type = 'sawtooth';
+      this.engineOsc.frequency.setTargetAtTime(pitch, now, 0.07);
+      this.engineSubOsc.frequency.setTargetAtTime(pitch * 0.45, now, 0.07);
+      this.engineFilter.frequency.setTargetAtTime(145 + r * 240 + throttle * 90, now, 0.07);
+      this.engineGain.gain.setTargetAtTime(0.11 * loadGain, now, 0.06);
+    } else if (kind === 'truck') {
       // Heavy diesel rumble
-      const pitch = 36 + Math.min(82, speedKmh * 0.9);
+      const pitch = 34 + r * 72;
       this.engineOsc.type = 'sawtooth';
       this.engineOsc.frequency.setTargetAtTime(pitch, now, 0.08);
       this.engineSubOsc.frequency.setTargetAtTime(pitch * 0.48, now, 0.08);
-      this.engineFilter.frequency.setTargetAtTime(190 + speedKmh * 3.5, now, 0.08);
-      this.engineGain.gain.setTargetAtTime(0.115, now, 0.06);
+      this.engineFilter.frequency.setTargetAtTime(175 + r * 320 + throttle * 110, now, 0.08);
+      this.engineGain.gain.setTargetAtTime(0.105 * loadGain, now, 0.06);
       if (isReversing && now - this.lastReverseBeep > 0.72) {
         this.lastReverseBeep = now;
         this.playTone(980, 0.22, 'square', 0.035, this.engineBus);
       }
-    } else if (kind === 'bike') {
-      const pitch = 78 + Math.min(155, speedKmh * 2.1);
-      this.engineOsc.type = 'sawtooth';
-      this.engineOsc.frequency.setTargetAtTime(pitch, now, 0.05);
-      this.engineSubOsc.frequency.setTargetAtTime(pitch * 0.5, now, 0.05);
-      this.engineFilter.frequency.setTargetAtTime(420 + speedKmh * 5, now, 0.06);
-      this.engineGain.gain.setTargetAtTime(0.09, now, 0.06);
-    } else {
-      const pitch = 50 + Math.min(130, speedKmh * 1.35);
-      this.engineOsc.type = 'sawtooth';
+    } else if (kind === 'auto') {
+      const pitch = 68 + r * 115;
+      this.engineOsc.type = 'square';
       this.engineOsc.frequency.setTargetAtTime(pitch, now, 0.06);
       this.engineSubOsc.frequency.setTargetAtTime(pitch * 0.5, now, 0.06);
-      this.engineFilter.frequency.setTargetAtTime(280 + speedKmh * 4.2, now, 0.06);
-      this.engineGain.gain.setTargetAtTime(0.075, now, 0.06);
+      this.engineFilter.frequency.setTargetAtTime(290 + r * 420, now, 0.06);
+      this.engineGain.gain.setTargetAtTime(0.055 * loadGain, now, 0.06);
+    } else if (kind === 'bike') {
+      const pitch = 74 + r * 165 + (nitro ? 24 : 0);
+      this.engineOsc.type = 'sawtooth';
+      this.engineOsc.frequency.setTargetAtTime(pitch, now, 0.045);
+      this.engineSubOsc.frequency.setTargetAtTime(pitch * 0.5, now, 0.045);
+      this.engineFilter.frequency.setTargetAtTime(380 + r * 780 + throttle * 200, now, 0.05);
+      this.engineGain.gain.setTargetAtTime(0.075 * loadGain, now, 0.05);
+    } else {
+      const pitch = 46 + r * 138 + (nitro ? 18 : 0);
+      this.engineOsc.type = 'sawtooth';
+      this.engineOsc.frequency.setTargetAtTime(pitch, now, 0.055);
+      this.engineSubOsc.frequency.setTargetAtTime(pitch * 0.5, now, 0.055);
+      this.engineFilter.frequency.setTargetAtTime(250 + r * 620 + throttle * 160, now, 0.06);
+      this.engineGain.gain.setTargetAtTime(0.068 * loadGain, now, 0.055);
+    }
+
+    // Speed-reactive wind rush when driving fast
+    if (this.windGain) {
+      const windLevel = Math.min(0.16, 0.02 + Math.max(0, speedKmh - 28) * 0.0011);
+      this.windGain.gain.setTargetAtTime(windLevel, now, 0.14);
     }
   }
 
@@ -347,6 +492,48 @@ export class AudioManager {
   public playGearShift() {
     if (!this.ctx || !this.engineBus || this.mixer.muted) return;
     this.playTone(170, 0.08, 'triangle', 0.045, this.engineBus);
+  }
+
+  public playEngineStop() {
+    if (!this.ctx || !this.engineBus || this.mixer.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(95, now);
+    osc.frequency.exponentialRampToValueAtTime(24, now + 0.36);
+    g.gain.setValueAtTime(0.07, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.connect(g);
+    g.connect(this.engineBus);
+    osc.start(now);
+    osc.stop(now + 0.4);
+  }
+
+  public playExhaustPop() {
+    if (!this.ctx || !this.engineBus || this.mixer.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.11);
+    g.gain.setValueAtTime(0.11, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(g);
+    g.connect(this.engineBus);
+    osc.start(now);
+    osc.stop(now + 0.14);
+  }
+
+  public playWiperSwish() {
+    if (!this.ctx || !this.envBus || this.mixer.muted) return;
+    this.playTone(620, 0.08, 'sine', 0.015, this.envBus);
+  }
+
+  public playAbsPulse() {
+    if (!this.ctx || !this.engineBus || this.mixer.muted) return;
+    this.playTone(145, 0.055, 'square', 0.032, this.engineBus);
   }
 
   public playAirBrake() {
@@ -485,7 +672,44 @@ export class AudioManager {
   public updateWaterfallAudio(volume0to1: number) {
     if (!this.initialized || !this.ctx || !this.waterfallGain) return;
     const clamped = Math.max(0, Math.min(1, volume0to1));
-    this.waterfallGain.gain.setTargetAtTime(clamped * 0.24, this.ctx.currentTime, 0.2);
+    const now = this.ctx.currentTime;
+    this.waterfallGain.gain.setTargetAtTime(clamped * 0.24, now, 0.2);
+    if (this.waterfallSprayGain) {
+      this.waterfallSprayGain.gain.setTargetAtTime(Math.pow(clamped, 1.35) * 0.085, now, 0.18);
+    }
+  }
+
+  public updateNatureBirdsong(proximity0to1: number, dayFactor: number, isRaining: boolean) {
+    if (!this.initialized || !this.ctx || !this.envBus || this.mixer.muted) return;
+    if (proximity0to1 < 0.15 || dayFactor < 0.28 || isRaining) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastWfBirdTime > 3.5 + Math.random() * 3.5) {
+      this.lastWfBirdTime = now;
+      this.playWaterfallBirdChirp(proximity0to1);
+    }
+  }
+
+  private playWaterfallBirdChirp(proximity: number) {
+    if (!this.ctx || !this.envBus || this.mixer.muted) return;
+    const now = this.ctx.currentTime;
+    const vol = Math.min(0.026, 0.011 + proximity * 0.015);
+    const baseFreq = 2250 + Math.random() * 650;
+    const notes = Math.random() > 0.45 ? 3 : 2;
+    for (let i = 0; i < notes; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const t = now + i * (0.11 + Math.random() * 0.04);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseFreq + i * 210, t);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq + 720 + Math.random() * 480, t + 0.075);
+      g.gain.setValueAtTime(0.0008, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.095);
+      osc.connect(g);
+      g.connect(this.envBus);
+      osc.start(t);
+      osc.stop(t + 0.11);
+    }
   }
 
   private lastScreechTime = 0;
@@ -653,7 +877,33 @@ export class AudioManager {
       globalThis.clearTimeout(this.voiceStateTimer);
       this.voiceStateTimer = null;
     }
+    this.dialogueDuckActive = active;
+    this.syncStoryMusicVolume();
     this.voiceStateListener?.({ active, role, provider });
+  }
+
+  private pickVoiceForRole(role: string): SpeechSynthesisVoice | null {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return null;
+    if (!this.voicesCacheLoaded) {
+      this.voicesCacheLoaded = true;
+      window.speechSynthesis.onvoiceschanged = () => {
+        // Triggers fresh list on next line
+      };
+    }
+    const wantsFemale = role === 'meera' || role === 'female_npc' || role === 'announcer';
+    const hiVoices = voices.filter((v) => v.lang.toLowerCase().includes('hi'));
+    const pool = hiVoices.length ? hiVoices : voices.filter((v) => v.lang.toLowerCase().includes('en-in'));
+    const source = pool.length ? pool : voices;
+    if (wantsFemale) {
+      const f = source.find((v) => /female|kalpana|swara|lekha|heera|google.*हिन्दी|neerja|priya/i.test(v.name));
+      if (f) return f;
+    } else {
+      const m = source.find((v) => /male|madhur|ravi|prabhat|hemant|amit|arjun/i.test(v.name));
+      if (m) return m;
+    }
+    return hiVoices[0] || pool[0] || null;
   }
 
   public getVoiceProviderInfo(): VoiceProviderInfo {
@@ -734,10 +984,10 @@ export class AudioManager {
         utter.lang = 'hi-IN';
         utter.rate = rate;
         utter.pitch = pitch;
-        utter.volume = Math.min(1, this.mixer.master * this.mixer.voice);
-        const voices = window.speechSynthesis.getVoices();
-        const hiVoice = voices.find((v) => v.lang.toLowerCase().includes('hi'));
-        if (hiVoice) utter.voice = hiVoice;
+        // Clear, loud dialogue projection while still respecting Voice & Master sliders
+        utter.volume = Math.min(1, Math.max(0.2, this.mixer.voice * 1.15 * Math.max(0.7, this.mixer.master)));
+        const chosenVoice = this.pickVoiceForRole(role);
+        if (chosenVoice) utter.voice = chosenVoice;
         const done = () => {
           if (seq === this.storyAudioSeq) this.emitVoiceState(false, role, 'web_speech_hi');
         };
@@ -787,6 +1037,11 @@ export class AudioManager {
         this.activeAudioEl.pause();
         this.activeAudioEl = null;
       }
+      if (this.storyMusicEl) {
+        this.storyMusicEl.pause();
+        this.storyMusicEl = null;
+      }
+      this.currentMusicMood = null;
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     } catch {
       // ignore

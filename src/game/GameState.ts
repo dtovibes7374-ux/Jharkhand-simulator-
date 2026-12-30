@@ -18,7 +18,8 @@ export type MenuOverlay =
   | 'horn_shop'
   | 'profile'
   | 'phone'
-  | 'store';
+  | 'store'
+  | 'car_console';
 export type CameraMode = 0 | 1 | 2 | 3; // 0 Close, 1 Far, 2 Cockpit / First Person, 3 Cinematic Orbit
 export type GraphicsQuality = 'LOW' | 'MEDIUM' | 'HIGH' | 'ULTRA';
 export type WeatherMode = 'clear' | 'cloudy' | 'rain' | 'heavy_rain' | 'fog' | 'mist';
@@ -41,6 +42,7 @@ export type VehicleType =
   | 'sport_bike'
   | 'auto'
   | 'bus'
+  | 'tractor'
   // Cars
   | 'hatchback'
   | 'altoz_turbo'
@@ -299,6 +301,7 @@ export interface DrivingSettings {
   throttlePosition: PedalPositionMode;
   transmission: TransmissionMode;
   cameraDistance: number; // 0.75..1.4
+  easyMode?: boolean;
 }
 
 export interface GameSettings {
@@ -312,6 +315,7 @@ export interface GameSettings {
   sensitivity: number; // 0.5..2.0
   controlsVisible: boolean;
   language: LanguageMode;
+  showSubtitles: boolean;
   autoTime: boolean;
   uiVisibility: UiVisibilitySettings;
   driving: DrivingSettings;
@@ -648,6 +652,7 @@ export const DEFAULT_DRIVING_SETTINGS: DrivingSettings = {
   throttlePosition: 'right',
   transmission: 'auto',
   cameraDistance: 1.0,
+  easyMode: false,
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -661,6 +666,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   sensitivity: 1.0,
   controlsVisible: true,
   language: 'both',
+  showSubtitles: true,
   autoTime: true,
   uiVisibility: { ...DEFAULT_UI_VISIBILITY },
   driving: { ...DEFAULT_DRIVING_SETTINGS },
@@ -711,6 +717,7 @@ export const STARTER_OWNED_VEHICLES: VehicleType[] = [
   'auto',
   'bus',
   'truck',
+  'tractor',
 ];
 
 export const STARTER_HORNS: HornType[] = ['standard', 'truck_air'];
@@ -836,6 +843,7 @@ export interface GameActionsRef {
   setDroneOverview?: (enabled: boolean) => void;
   setCustomGpsRoute?: (name: string, waypoints: { x: number; z: number }[], destX: number, destZ: number) => void;
   shiftManualGear?: (dir: -1 | 1) => void;
+  pauseForExternalLink?: () => void;
   toggleRearView?: () => void;
   startRace?: () => void;
   stopRace?: () => void;
@@ -844,8 +852,13 @@ export interface GameActionsRef {
   startStoryEpisode?: (episodeId: string) => void;
   watchEpisodeCutscene?: (episodeId: string) => void;
   advanceCutsceneShot?: () => void;
+  replayCutsceneShot?: () => void;
   skipCutscene?: () => void;
   selectStoryChoice?: (choiceId: 'syndicate' | 'law') => void;
+  // Realistic Vehicle Mechanism actions
+  toggleEngine?: () => void;
+  toggleWipers?: () => void;
+  toggleCarConsole?: () => void;
 }
 
 export const gameActions: GameActionsRef = {};
@@ -867,6 +880,10 @@ export interface LiveInputState {
   dronePitchDelta: number;
   droneZoomDelta: number;
   handbrake: boolean;
+  clutch: boolean;
+  frontBrake: number;
+  rearBrake: number;
+  nitro: boolean;
 }
 
 export const liveInput: LiveInputState = {
@@ -886,6 +903,10 @@ export const liveInput: LiveInputState = {
   dronePitchDelta: 0,
   droneZoomDelta: 0,
   handbrake: false,
+  clutch: false,
+  frontBrake: 0,
+  rearBrake: 0,
+  nitro: false,
 };
 
 export interface LiveTelemetry {
@@ -924,6 +945,13 @@ export interface LiveTelemetry {
   taxiX: number | null;
   taxiZ: number | null;
   waterfallProximity: number;
+  vehicleRpm: number;
+  vehicleRpm01: number;
+  vehicleAbsActive: boolean;
+  vehicleSlopeDeg: number;
+  vehicleFlameIntensity: number;
+  engineRunning: boolean;
+  wipersActive: boolean;
   entities: MinimapEntity[];
 }
 
@@ -963,6 +991,13 @@ export const liveTelemetry: LiveTelemetry = {
   taxiX: null,
   taxiZ: null,
   waterfallProximity: 0,
+  vehicleRpm: 800,
+  vehicleRpm01: 0,
+  vehicleAbsActive: false,
+  vehicleSlopeDeg: 0,
+  vehicleFlameIntensity: 0,
+  engineRunning: true,
+  wipersActive: false,
   entities: [],
 };
 
@@ -1295,6 +1330,17 @@ interface GameStoreState {
   setDroneOverviewActive: (on: boolean) => void;
   rearViewActive: boolean;
   setRearViewActive: (on: boolean) => void;
+  engineRunning: boolean;
+  setEngineRunning: (on: boolean) => void;
+  wipersActive: boolean;
+  setWipersActive: (on: boolean) => void;
+  vehicleRpm: number;
+  vehicleRpm01: number;
+  vehicleAbsActive: boolean;
+  vehicleSlopeDeg: number;
+  setVehicleMechanicsHud: (rpm: number, rpm01: number, absActive: boolean, slopeDeg: number) => void;
+  carConsoleOpen: boolean;
+  setCarConsoleOpen: (open: boolean) => void;
   consoleLogs: string[];
   addConsoleLog: (msg: string) => void;
   resetUiVisibility: () => void;
@@ -2298,6 +2344,18 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   setDroneOverviewActive: (droneOverviewActive) => set({ droneOverviewActive }),
   rearViewActive: false,
   setRearViewActive: (rearViewActive) => set({ rearViewActive }),
+  engineRunning: true,
+  setEngineRunning: (engineRunning) => set({ engineRunning }),
+  wipersActive: false,
+  setWipersActive: (wipersActive) => set({ wipersActive }),
+  vehicleRpm: 800,
+  vehicleRpm01: 0,
+  vehicleAbsActive: false,
+  vehicleSlopeDeg: 0,
+  setVehicleMechanicsHud: (vehicleRpm, vehicleRpm01, vehicleAbsActive, vehicleSlopeDeg) =>
+    set({ vehicleRpm, vehicleRpm01, vehicleAbsActive, vehicleSlopeDeg }),
+  carConsoleOpen: false,
+  setCarConsoleOpen: (carConsoleOpen) => set({ carConsoleOpen }),
   consoleLogs: [],
   addConsoleLog: (msg) =>
     set((s) => ({

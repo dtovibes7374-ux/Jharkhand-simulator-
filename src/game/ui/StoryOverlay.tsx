@@ -1,27 +1,51 @@
 import { useState } from 'react';
-import { CheckCircle2, Clapperboard, Film, Lock, Mic, Play, RotateCcw, SkipForward, Volume2, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clapperboard,
+  Film,
+  Lock,
+  Mic,
+  Play,
+  RotateCcw,
+  SkipForward,
+  SlidersHorizontal,
+  Subtitles,
+  Volume2,
+  X,
+} from 'lucide-react';
 import { gameActions, useGameStore } from '../GameState';
 import { STORY_AUDIO_ASSET_MANIFEST, STORY_EPISODES } from '../story/StoryCatalog';
 import { VOICE_PROFILES, type VoiceCharacterRole } from '../audio/AudioManager';
 
 /**
  * Full-screen cinematic letterbox Web Series cutscene player.
- * Shows widescreen bars, speaker badge, Devanagari Hindi subtitles + English hint,
- * shot progress bar, Skip Intro / Next controls, and branching decision cards.
+ * Includes:
+ * - Synchronized Hindi subtitles + English hint with ON/OFF toggle
+ * - Replay current shot, Next shot, Skip / Skip Intro controls
+ * - Inline Voice / Music / SFX volume sliders (synced with Settings & persisted)
+ * - Automatic ducking & voice-active visual indicator
  */
 export function CutsceneOverlay() {
   const cutscene = useGameStore((s) => s.cutscene);
   const voiceSpeaking = useGameStore((s) => s.voiceSpeaking);
-  if (!cutscene || !cutscene.active) return null;
+  const settings = useGameStore((s) => s.settings);
+  const updateSettings = useGameStore((s) => s.updateSettings);
+  const [showMixer, setShowMixer] = useState(false);
 
+  if (!cutscene || !cutscene.active) return null;
   const hasChoices = cutscene.choices.length > 0;
+
+  const setMixer = (patch: Partial<typeof settings>) => {
+    updateSettings(patch);
+    gameActions.applySettings?.();
+  };
 
   return (
     <div className="fixed inset-0 z-[70] flex flex-col justify-between pointer-events-none select-none">
       {/* Top Cinema Letterbox Bar */}
-      <div className="w-full bg-black/95 px-4 sm:px-8 py-3.5 sm:py-4 flex items-center justify-between pointer-events-auto border-b border-white/10">
+      <div className="w-full bg-black/95 px-3 sm:px-8 py-3 sm:py-3.5 flex flex-wrap items-center justify-between gap-2 pointer-events-auto border-b border-white/10">
         <div className="flex items-center gap-2.5">
-          <Film className="w-4 h-4 text-amber-400" />
+          <Film className="w-4 h-4 text-amber-400 shrink-0" />
           <div>
             <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-400">
               {cutscene.isIntro ? 'JHARKHAND LIFE · WEB SERIES INTRO' : 'CINEMATIC CUTSCENE'}
@@ -32,10 +56,41 @@ export function CutsceneOverlay() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <span className="rounded bg-white/10 px-2 py-1 font-mono text-[10px] text-slate-300">
             SHOT {cutscene.shotIndex + 1}/{cutscene.totalShots}
           </span>
+          <button
+            type="button"
+            onClick={() => setMixer({ showSubtitles: !settings.showSubtitles })}
+            className={`rounded-lg px-2.5 py-1.5 text-xs font-bold flex items-center gap-1 ${
+              settings.showSubtitles
+                ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40'
+                : 'bg-white/10 text-slate-300 hover:bg-white/20'
+            }`}
+            title="Toggle Subtitles"
+          >
+            <Subtitles className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{settings.showSubtitles ? 'Sub On' : 'Sub Off'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowMixer((v) => !v)}
+            className="rounded-lg bg-white/10 hover:bg-white/20 px-2.5 py-1.5 text-xs font-bold text-white flex items-center gap-1"
+            title="Audio Mixer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Audio</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => gameActions.replayCutsceneShot?.()}
+            className="rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/40 px-2.5 py-1.5 text-xs font-bold text-sky-100 flex items-center gap-1"
+            title="Replay Dialogue"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Replay</span>
+          </button>
           {!hasChoices && (
             <button
               type="button"
@@ -57,7 +112,66 @@ export function CutsceneOverlay() {
         </div>
       </div>
 
-      {/* Center Branching Choice Card (only on pivotal story decisions) */}
+      {/* Optional Inline Story Audio Mixer (Voice / Music / SFX sliders) */}
+      {showMixer && (
+        <div className="mx-auto mt-2 w-full max-w-md px-4 pointer-events-auto">
+          <div className="rounded-xl border border-white/15 bg-slate-950/95 p-3 shadow-2xl space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-black uppercase tracking-wider text-amber-300 text-[10px]">
+                Story Audio Mixer
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowMixer(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <label className="flex items-center gap-3 text-slate-200">
+              <span className="w-12 font-bold">Voice</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.voiceVolume}
+                onChange={(e) => setMixer({ voiceVolume: Number(e.target.value) })}
+                className="flex-1 accent-emerald-400"
+              />
+              <span className="w-9 text-right font-mono">{Math.round(settings.voiceVolume * 100)}%</span>
+            </label>
+            <label className="flex items-center gap-3 text-slate-200">
+              <span className="w-12 font-bold">Music</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.musicVolume}
+                onChange={(e) => setMixer({ musicVolume: Number(e.target.value) })}
+                className="flex-1 accent-amber-400"
+              />
+              <span className="w-9 text-right font-mono">{Math.round(settings.musicVolume * 100)}%</span>
+            </label>
+            <label className="flex items-center gap-3 text-slate-200">
+              <span className="w-12 font-bold">SFX</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.envVolume}
+                onChange={(e) => setMixer({ envVolume: Number(e.target.value) })}
+                className="flex-1 accent-sky-400"
+              />
+              <span className="w-9 text-right font-mono">{Math.round(settings.envVolume * 100)}%</span>
+            </label>
+          </div>
+        </div>
+      )}
+
+      {/* Center Branching Choice Card */}
       {hasChoices && (
         <div className="mx-auto w-full max-w-xl px-4 pointer-events-auto">
           <div className="rounded-2xl border-2 border-amber-400/70 bg-slate-950/95 p-4 sm:p-5 shadow-2xl">
@@ -90,7 +204,7 @@ export function CutsceneOverlay() {
       )}
 
       {/* Bottom Cinema Letterbox Bar with Synchronized Hindi Subtitles */}
-      <div className="w-full bg-black/95 px-4 sm:px-10 py-4 sm:py-5 border-t border-white/10 pointer-events-auto">
+      <div className="w-full bg-black/95 px-4 sm:px-10 py-3.5 sm:py-5 border-t border-white/10 pointer-events-auto">
         <div className="max-w-3xl mx-auto">
           <div className="flex items-center gap-2 mb-1.5">
             <span
@@ -111,10 +225,14 @@ export function CutsceneOverlay() {
               </span>
             )}
           </div>
-          <p className="font-hindi text-base sm:text-xl font-bold text-white leading-snug">
-            “{cutscene.hindi}”
-          </p>
-          <p className="text-xs sm:text-sm text-slate-300 mt-1">{cutscene.english}</p>
+          {settings.showSubtitles && (
+            <>
+              <p className="font-hindi text-base sm:text-xl font-bold text-white leading-snug">
+                “{cutscene.hindi}”
+              </p>
+              <p className="text-xs sm:text-sm text-slate-300 mt-1">{cutscene.english}</p>
+            </>
+          )}
 
           {/* Progress Bar */}
           <div className="mt-3 h-1 w-full rounded-full bg-white/15 overflow-hidden">
@@ -135,11 +253,18 @@ export function CutsceneOverlay() {
 export function StoryEpisodesModal() {
   const overlay = useGameStore((s) => s.overlay);
   const progress = useGameStore((s) => s.storyProgress);
+  const settings = useGameStore((s) => s.settings);
+  const updateSettings = useGameStore((s) => s.updateSettings);
   const setOverlay = useGameStore((s) => s.setOverlay);
   const resetStoryProgress = useGameStore((s) => s.resetStoryProgress);
   const [showManifest, setShowManifest] = useState(false);
 
   if (overlay !== 'story') return null;
+
+  const setMixer = (patch: Partial<typeof settings>) => {
+    updateSettings(patch);
+    gameActions.applySettings?.();
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 sm:p-5">
@@ -188,9 +313,71 @@ export function StoryEpisodesModal() {
           </div>
         </div>
 
+        {/* Dedicated Story Audio Controls Bar */}
+        <div className="px-4 sm:px-5 py-2.5 border-b border-white/10 bg-black/35 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-slate-200">
+          <label className="flex items-center gap-2">
+            <span className="font-bold text-emerald-300">Voice</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={settings.voiceVolume}
+              onChange={(e) => setMixer({ voiceVolume: Number(e.target.value) })}
+              className="w-20 accent-emerald-400"
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            <span className="font-bold text-amber-300">Music</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={settings.musicVolume}
+              onChange={(e) => setMixer({ musicVolume: Number(e.target.value) })}
+              className="w-20 accent-amber-400"
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            <span className="font-bold text-sky-300">SFX</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={settings.envVolume}
+              onChange={(e) => setMixer({ envVolume: Number(e.target.value) })}
+              className="w-20 accent-sky-400"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => setMixer({ showSubtitles: !settings.showSubtitles })}
+            className={`ml-auto rounded px-2.5 py-1 font-bold flex items-center gap-1 ${
+              settings.showSubtitles
+                ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40'
+                : 'bg-white/10 text-slate-400'
+            }`}
+          >
+            <Subtitles className="w-3.5 h-3.5" />
+            Subtitles: {settings.showSubtitles ? 'ON' : 'OFF'}
+          </button>
+        </div>
+
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
           {showManifest ? (
             <div className="space-y-3">
+              <div className="rounded-xl border border-emerald-400/35 bg-emerald-950/30 p-3 text-xs text-emerald-100">
+                <div className="font-black uppercase tracking-wider text-emerald-300 mb-1">
+                  Offline Music Tracks Packaged (6 / 6)
+                </div>
+                <p className="text-[11px] text-emerald-100/90">
+                  Original looping MP3 beds saved in <code className="font-mono text-emerald-300">public/audio/story/music/</code>:
+                  thriller, station, mine, race, forest, and finale — auto-ducking smoothly during dialogue.
+                </p>
+              </div>
+
               <div className="rounded-xl border border-amber-400/35 bg-amber-950/35 p-3.5 text-xs text-amber-100 space-y-1.5">
                 <div className="flex items-center gap-1.5 font-black uppercase tracking-wider text-amber-300">
                   <Mic className="w-3.5 h-3.5" />
@@ -201,15 +388,15 @@ export function StoryEpisodesModal() {
                     'Hindi Web Speech (hi-IN) · External ElevenLabs/Cloud TTS not configured'}
                 </p>
                 <p className="text-[11px] text-amber-200/80">
-                  For security, no external TTS API keys are shipped in this client app. Optional studio MP3s placed in{' '}
-                  <code className="font-mono text-amber-300">public/audio/story/</code> and listed in{' '}
-                  <code className="font-mono text-amber-300">manifest.json</code> play automatically instead of Web Speech.
+                  No API keys are shipped in this app. Drop recorded/TTS Hindi MP3s into{' '}
+                  <code className="font-mono text-amber-300">public/audio/story/</code> and add their filenames to{' '}
+                  <code className="font-mono text-amber-300">manifest.json → files</code> to override Web Speech automatically.
                 </p>
               </div>
 
               <div className="rounded-xl border border-white/10 bg-white/5 p-3">
                 <div className="text-[10px] font-black uppercase tracking-wider text-slate-300 mb-2">
-                  Character Hindi Voice Tester (Tap to preview distinct pitch & cadence)
+                  Character Hindi Voice Tester (Distinct Pitch, Rate & Gender Hint)
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(Object.keys(VOICE_PROFILES) as VoiceCharacterRole[]).map((role) => {
@@ -266,10 +453,10 @@ export function StoryEpisodesModal() {
                         completed
                           ? 'border-emerald-500/45 bg-emerald-950/25'
                           : active
-                          ? 'border-amber-400/75 bg-amber-950/30'
-                          : unlocked
-                          ? 'border-white/15 bg-white/5'
-                          : 'border-white/10 bg-black/30 opacity-70'
+                            ? 'border-amber-400/75 bg-amber-950/30'
+                            : unlocked
+                              ? 'border-white/15 bg-white/5'
+                              : 'border-white/10 bg-black/30 opacity-70'
                       }`}
                     >
                       <div>

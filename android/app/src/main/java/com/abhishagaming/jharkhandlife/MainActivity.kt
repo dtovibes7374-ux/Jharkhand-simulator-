@@ -1,9 +1,12 @@
 package com.abhishagaming.jharkhandlife
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Message
 import android.os.SystemClock
 import android.view.View
 import android.view.WindowManager
@@ -79,12 +82,36 @@ class MainActivity : AppCompatActivity() {
             setSupportZoom(false)
             builtInZoomControls = false
             displayZoomControls = false
+            setSupportMultipleWindows(true)
             textZoom = 100
         }
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 splashProgress.progress = newProgress
+            }
+
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val tempWebView = WebView(this@MainActivity)
+                tempWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        v: WebView?,
+                        request: WebResourceRequest
+                    ): Boolean {
+                        val handled = openExternalIfNeeded(request.url)
+                        v?.destroy()
+                        return handled
+                    }
+                }
+                transport.webView = tempWebView
+                resultMsg.sendToTarget()
+                return true
             }
         }
 
@@ -94,6 +121,13 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest
             ): WebResourceResponse? {
                 return assetLoader.shouldInterceptRequest(request.url)
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest
+            ): Boolean {
+                return openExternalIfNeeded(request.url)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -114,6 +148,32 @@ class MainActivity : AppCompatActivity() {
         }
 
         setupBackNavigation()
+    }
+
+    private fun openExternalIfNeeded(uri: Uri?): Boolean {
+        if (uri == null) return false
+        val host = uri.host?.lowercase() ?: return false
+        if (host == "appassets.androidplatform.net") {
+            return false
+        }
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme == "http" || scheme == "https" || scheme == "intent") {
+            return try {
+                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+                true
+            } catch (_: Exception) {
+                Toast.makeText(
+                    this,
+                    "Link open nahi ho saka. Internet ya browser check karein.",
+                    Toast.LENGTH_SHORT
+                ).show()
+                true
+            }
+        }
+        return false
     }
 
     private fun setupBackNavigation() {

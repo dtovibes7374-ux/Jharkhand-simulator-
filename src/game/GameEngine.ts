@@ -18,6 +18,7 @@ import { AudioManager } from './audio/AudioManager';
 import { PhysicsWorld } from './PhysicsWorld';
 import { createProceduralTextures, type ProceduralTexturePack } from './textures';
 import { buildDaltonganjCity, type CityBuildResult } from './city/CityBuilder';
+import { requestPromotionPopup } from './ui/PromotionPopup';
 import {
   AUTO_SERVICE_ZONE,
   CAR_WASH_ZONE,
@@ -59,6 +60,22 @@ import {
   buildPalamuCommunityWorld,
   type PalamuCommunityResult,
 } from './world/PalamuCommunityAndShowroom';
+import {
+  buildUltraWaterfallSystem,
+  type UltraWaterfallSystem,
+} from './world/UltraWaterfallSystem';
+import {
+  computeCinematicExposure,
+  createDrivingFXParticles,
+  createGlobalRoadWeatherSystem,
+  type DrivingFXParticleSystem,
+  type GlobalRoadWeatherSystem,
+} from './vehicles/NextGenDrivingFX';
+import {
+  EASY_MODE_TUNING,
+  evaluateTorqueCurve,
+  getVehiclePhysicsConfig,
+} from './vehicles/VehiclePhysicsConfig';
 import { CinematicCameraController } from './camera/CinematicCamera';
 import {
   getEpisodeById,
@@ -188,6 +205,9 @@ export class GameEngine {
   private stadium: RanchiStadiumResult;
   private railways: JharkhandRailwaysResult;
   private communityWorld: PalamuCommunityResult;
+  private ultraWaterfalls: UltraWaterfallSystem;
+  private roadWeather: GlobalRoadWeatherSystem;
+  private fxParticles: DrivingFXParticleSystem;
   private cinematicCam = new CinematicCameraController();
   private activeCutscene: {
     shots: StoryShot[];
@@ -286,6 +306,15 @@ export class GameEngine {
   private previewTimer = 0;
   private doorsOpen = false;
   private cabinLightOn = false;
+  private engineRunning = true;
+  private wipersActive = false;
+  private wiperPhase = 0;
+  private vehicleRpm01 = 0.12;
+  private exhaustFlameTimer = 0;
+  private bikeLeanAngle = 0;
+  private absPulseTimer = 0;
+  private suspBobPhase = 0;
+  private wiperSoundTimer = 0;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -377,6 +406,12 @@ export class GameEngine {
     this.scene.add(this.railways.group);
     this.communityWorld = buildPalamuCommunityWorld(this.textures, this.physics, maxAniso);
     this.scene.add(this.communityWorld.group);
+    this.ultraWaterfalls = buildUltraWaterfallSystem(this.physics, maxAniso);
+    this.scene.add(this.ultraWaterfalls.group);
+    this.roadWeather = createGlobalRoadWeatherSystem();
+    this.scene.add(this.roadWeather.group);
+    this.fxParticles = createDrivingFXParticles(240);
+    this.scene.add(this.fxParticles.points);
 
     const store = useGameStore.getState();
     this.lastKnownLevel = store.level;
@@ -448,10 +483,8 @@ export class GameEngine {
     this.tick();
   }
 
-  private getEngineKind(type: VehicleType): 'car' | 'bike' | 'truck' {
-    if (type === 'commuter_bike' || type === 'sport_bike') return 'bike';
-    if (VEHICLE_CATALOG[type].isTruck) return 'truck';
-    return 'car';
+  private getEngineKind(type: VehicleType): 'car' | 'bike' | 'truck' | 'tractor' | 'auto' {
+    return getVehiclePhysicsConfig(type).soundProfile;
   }
 
   private rebuildPlayerMesh(cfg: CharacterCustomization) {
@@ -1021,6 +1054,35 @@ export class GameEngine {
       this.audio.playClick();
     };
 
+    gameActions.toggleEngine = () => {
+      if (!this.activeVehicle) return;
+      const meta = VEHICLE_CATALOG[this.activeVehicle.type];
+      this.engineRunning = !this.engineRunning;
+      liveTelemetry.engineRunning = this.engineRunning;
+      useGameStore.getState().setEngineRunning(this.engineRunning);
+      if (this.engineRunning) {
+        this.audio.playEngineStart(Boolean(meta.isTruck) || this.activeVehicle.type === 'tractor');
+        useGameStore.getState().pushNotification(`${meta.name} Engine ON`, 'success');
+      } else {
+        this.audio.playEngineStop();
+        useGameStore.getState().pushNotification(`${meta.name} Engine OFF`, 'info');
+      }
+    };
+
+    gameActions.toggleWipers = () => {
+      this.wipersActive = !this.wipersActive;
+      liveTelemetry.wipersActive = this.wipersActive;
+      useGameStore.getState().setWipersActive(this.wipersActive);
+      this.audio.playClick();
+      useGameStore.getState().pushNotification(`Wipers ${this.wipersActive ? 'ON' : 'OFF'}`, 'info');
+    };
+
+    gameActions.toggleCarConsole = () => {
+      const s = useGameStore.getState();
+      s.setCarConsoleOpen(!s.carConsoleOpen);
+      this.audio.playClick();
+    };
+
     gameActions.startDrone = () => {
       this.audio.unlock();
       this.clearInputs();
@@ -1139,8 +1201,21 @@ export class GameEngine {
       this.playStoryCutscene(ep.shots, `EP ${ep.number}: ${ep.hindiTitle}`, ep.id, false);
     };
     gameActions.advanceCutsceneShot = () => this.nextCutsceneShot();
+    gameActions.replayCutsceneShot = () => {
+      const cs = this.activeCutscene;
+      if (!cs) return;
+      cs.shotTimer = 0;
+      this.triggerShotMedia(cs.shots[cs.shotIndex]);
+      this.syncCutsceneStore();
+    };
     gameActions.skipCutscene = () => this.finishCutscene(true);
     gameActions.selectStoryChoice = (choiceId) => this.applyStoryChoice(choiceId);
+    gameActions.pauseForExternalLink = () => {
+      this.clearInputs();
+      this.audio.updateEngine(false, 0, 'car');
+      this.audio.updateWeather(false, false);
+      this.audio.pauseStoryAudio();
+    };
 
     gameActions.setPhoneCamera = (active, facing, zoom) => {
       const s = useGameStore.getState();
@@ -1471,6 +1546,9 @@ export class GameEngine {
         this.sunLight.castShadow = true;
       }
     }
+    const fxRatio =
+      s.graphics === 'ULTRA' ? 1.0 : s.graphics === 'HIGH' ? 0.85 : s.graphics === 'MEDIUM' ? 0.65 : 0.35;
+    this.fxParticles.setMaxRatio(fxRatio);
     this.applyWeatherMaterials(useGameStore.getState().weather);
   }
 
@@ -1534,6 +1612,7 @@ export class GameEngine {
       this.clearInputs();
       this.audio.updateEngine(false, 0, 'car');
       this.audio.updateWeather(false, false);
+      this.audio.pauseStoryAudio();
     }
   };
 
@@ -1628,8 +1707,11 @@ export class GameEngine {
         best.headlightsOn,
         best.indicator
       );
+      this.engineRunning = true;
+      liveTelemetry.engineRunning = true;
+      store.setEngineRunning(true);
       this.audio.playDoor(false);
-      this.audio.playEngineStart(Boolean(meta.isTruck));
+      this.audio.playEngineStart(Boolean(meta.isTruck) || best.type === 'tractor');
       store.pushNotification(`Driving ${meta.name}`, 'success');
     } else {
       store.pushNotification('Move closer to a vehicle to enter', 'warning');
@@ -1695,7 +1777,10 @@ export class GameEngine {
     store.setVehicleHud(true, target.type, meta.name, 0, 100, 'N', Math.round(target.cleanliness), 100, false, 0);
     store.setOverlay('none');
     store.setScreen('playing');
-    this.audio.playEngineStart(Boolean(meta.isTruck));
+    this.engineRunning = true;
+    liveTelemetry.engineRunning = true;
+    store.setEngineRunning(true);
+    this.audio.playEngineStart(Boolean(meta.isTruck) || target.type === 'tractor');
     store.pushNotification(isTestDrive ? `Test Driving: ${meta.name}` : `Ready to drive: ${meta.name}`, 'success');
   }
 
@@ -1913,6 +1998,7 @@ export class GameEngine {
             } else {
               store.setActiveMission(null, 0, 'Free Roam', 'All missions completed — explore Medininagar!');
             }
+            requestPromotionPopup('mission');
           }
         }
       }
@@ -1942,6 +2028,7 @@ export class GameEngine {
         this.city.jobBeacon.visible = false;
         this.clearGpsRoute();
         this.audio.playChime('mission');
+        requestPromotionPopup('mission');
       }
     }
   }
@@ -2059,14 +2146,62 @@ export class GameEngine {
     }
 
     const blinkOn = Math.floor(this.elapsed * 3.5) % 2 === 0;
+    const isHeavyRain = store.weather === 'heavy_rain';
+    const vehWetness = isHeavyRain ? 1.0 : isRain ? 0.78 : 0.0;
+    const showVolCones = store.settings.graphics !== 'LOW' && (isNight || isSunset || isRain);
+    const lightBoost = isNight ? 1.0 : isRain || isSunset ? 0.65 : 0.25;
+    const focusGroundY = this.physics.groundHeightAt(focusX, focusZ);
+
+    // Dynamic cinematic tone-mapping exposure for Sunrise / Day / Golden / Sunset / Night / Rain / Fog
+    this.renderer.toneMappingExposure = computeCinematicExposure(hour, store.weather, dayFactor, isSunset);
+
     for (const v of this.vehicles) {
-      v.rig.headlightMat.emissiveIntensity = v.headlightsOn || isNight || isRain ? 2.4 : 0.35;
-      v.rig.blinkLeftMat.emissiveIntensity = v.indicator === -1 && blinkOn ? 2.6 : 0.05;
-      v.rig.blinkRightMat.emissiveIntensity = v.indicator === 1 && blinkOn ? 2.6 : 0.05;
+      const hOn = v.headlightsOn || isNight || isRain;
+      v.rig.headlightMat.emissiveIntensity = hOn ? 2.6 : 0.35;
+      v.rig.setWetness(vehWetness);
+      v.rig.setLightFX({
+        headOn: hOn,
+        brakeOn: v === this.activeVehicle && (this.keys.has('s') || this.keys.has('arrowdown') || liveInput.brake > 0.1 || liveInput.handbrake),
+        blinkSide: v.indicator,
+        blinkOn,
+        showCones: showVolCones,
+        intensity: lightBoost,
+      });
     }
     for (const t of this.traffic) {
-      t.rig.headlightMat.emissiveIntensity = isNight || isRain ? 2.2 : 0.35;
+      const hOn = isNight || isRain;
+      t.rig.headlightMat.emissiveIntensity = hOn ? 2.3 : 0.35;
+      t.rig.setWetness(vehWetness);
+      t.rig.setLightFX({
+        headOn: hOn,
+        brakeOn: false,
+        blinkSide: 0,
+        blinkOn: false,
+        showCones: showVolCones && store.settings.graphics === 'ULTRA',
+        intensity: lightBoost * 0.85,
+      });
     }
+
+    // Global wet-road puddles, ripples, headlight reflection streak & live road reflector
+    this.roadWeather.update({
+      elapsed: this.elapsed,
+      focusX,
+      focusZ,
+      groundY: focusGroundY,
+      playerYaw: this.activeVehicle ? this.activeVehicle.yaw : this.playerYaw,
+      inVehicle: Boolean(this.activeVehicle),
+      headlightsOn: Boolean(this.activeVehicle?.headlightsOn),
+      isRain,
+      isHeavyRain,
+      isNight,
+      isSunset,
+      sunDir: this.sunDirWork,
+      sunColor: _workSun,
+      skyColor: _workSky,
+      quality: store.settings.graphics,
+      isSoftwareGl: this.isSoftwareGl,
+    });
+    this.fxParticles.update(dt);
 
     // Update GLSL sky dome, stars, volumetric FBM clouds & realistic shader water
     this.sunDirWork.set(Math.cos(sunAngle), Math.max(0.08, Math.sin(sunAngle)), 0.35).normalize();
@@ -2096,6 +2231,27 @@ export class GameEngine {
     for (const flag of this.communityWorld.templeFlags) {
       flag.rotation.y = Math.sin(this.elapsed * (2.6 + windStrength * 2.2)) * (0.28 + windStrength * 0.14);
     }
+
+    // Ultra-graphics waterfall system (displacement rocks, flow-map curtains, planar reflection,
+    // volumetric sun shafts, pooled particles, fractal forest wind & eco-tourism huts/bridges)
+    this.ultraWaterfalls.update({
+      elapsed: this.elapsed,
+      dt,
+      focusX,
+      focusZ,
+      sunDir: this.sunDirWork,
+      sunColor: _workSun,
+      skyColor: _workSky,
+      fogColor: this.fog.color,
+      fogDensity: this.fog.density,
+      dayFactor,
+      isSunset,
+      isNight,
+      windStrength,
+      quality: store.settings.graphics,
+      isSoftwareGl: this.isSoftwareGl,
+      chunkViewDist: this.chunkViewDist,
+    });
 
     // Slow clouds drift, showroom turntables, & Koel river shimmer
     this.city.cloudsGroup.visible = false;
@@ -2267,7 +2423,9 @@ export class GameEngine {
       }
     }
     liveTelemetry.waterfallProximity = maxWfProx;
-    this.audio.updateWaterfallAudio(store.screen === 'playing' ? maxWfProx : 0);
+    const wfAudioLevel = store.screen === 'playing' ? maxWfProx : 0;
+    this.audio.updateWaterfallAudio(wfAudioLevel);
+    this.audio.updateNatureBirdsong(wfAudioLevel, dayFactor, isRain);
   }
 
   private startStadiumRace() {
@@ -2484,13 +2642,37 @@ export class GameEngine {
   }
 
   private triggerShotMedia(shot: StoryShot) {
+    // Select offline looping mood music track based on episode / shot location
+    const epId = this.activeCutscene?.episodeId || '';
+    const isIntro = Boolean(this.activeCutscene?.isIntro);
+    const mood: 'thriller' | 'station' | 'mine' | 'race' | 'forest' | 'finale' =
+      epId === 'ep4_speedway_debt'
+        ? 'race'
+        : epId === 'ep5_dalma_witness' || shot.id === 'intro_netarhat'
+          ? 'forest'
+          : epId === 'ep6_ranchi_reckoning'
+            ? 'finale'
+            : epId === 'ep2_basti_deal' || shot.id === 'intro_dhanbad_coal'
+              ? 'mine'
+              : epId === 'ep1_last_train' || epId === 'ep3_barkakana_ambush' || shot.id === 'intro_ranchi_station'
+                ? 'station'
+                : 'thriller';
+    this.audio.setStoryMusicMood(mood);
+
+    // Scene ambient SFX cues (footsteps, door, car arrival, bazaar, forest)
     if (shot.sfx === 'train_horn') this.audio.playTrainHorn();
     else if (shot.sfx === 'pa_chime') this.audio.playRailwayPAChime();
     else if (shot.sfx === 'radio_squelch') this.audio.playRadioSquelch();
     else if (shot.sfx === 'bass_hit') this.audio.playDramaticBassHit();
 
+    if (shot.id === 'ep1_s2') this.audio.playSceneTransitionSFX('footsteps');
+    else if (shot.id === 'ep3_s2' || shot.id === 'ep4_s1') this.audio.playSceneTransitionSFX('car_arrive');
+    else if (shot.id === 'ep5_s1' || shot.id === 'intro_netarhat') this.audio.playSceneTransitionSFX('forest');
+    else if (isIntro && shot.id === 'intro_ranchi_city') this.audio.playSceneTransitionSFX('bazaar');
+    else if (shot.id === 'ep2_s1') this.audio.playSceneTransitionSFX('door');
+
     const prof = SPEAKER_VOICE_PROFILE[shot.role] || SPEAKER_VOICE_PROFILE.narrator;
-    this.audio.speakStoryLine(shot.hindi, prof.pitch, prof.rate, shot.audioAssetKey);
+    this.audio.speakStoryLine(shot.hindi, prof.pitch, prof.rate, shot.audioAssetKey, shot.role);
   }
 
   private syncCutsceneStore() {
@@ -2684,6 +2866,7 @@ export class GameEngine {
         } else {
           store.unlockAchievement('koyla_nagari_complete', 'Koyla Nagari: Season Complete');
         }
+        requestPromotionPopup('mission');
       };
 
       this.playStoryCutscene(
@@ -2818,57 +3001,132 @@ export class GameEngine {
     if (this.activeVehicle) {
       const v = this.activeVehicle;
       const meta = VEHICLE_CATALOG[v.type];
+      const phys = getVehiclePhysicsConfig(v.type);
       const driving = store.settings.driving;
+      const easyMode = Boolean(driving.easyMode);
       const steerSens = driving.steeringSensitivity || 1.0;
-      const mass = meta.mass ?? 1.25;
-      const grip = meta.grip ?? 0.94;
-      const rollFactor = meta.bodyRoll ?? 0.85;
       const steerInput = playing ? Math.max(-1, Math.min(1, (liveInput.steer + inputX) * steerSens)) : 0;
       const throttle = playing ? Math.max(liveInput.throttle, inputY > 0 ? inputY : 0) : 0;
-      const brake = playing ? Math.max(liveInput.brake, inputY < 0 ? -inputY : 0) : 0;
+      const baseBrake = playing ? Math.max(liveInput.brake, inputY < 0 ? -inputY : 0) : 0;
+      const frontBrk = phys.isBike ? (playing ? Math.max(baseBrake, liveInput.frontBrake) : 0) : baseBrake;
+      const rearBrk = phys.isBike ? (playing ? Math.max(baseBrake, liveInput.rearBrake) : 0) : baseBrake;
+      const brake = phys.isBike
+        ? Math.min(1, frontBrk * phys.frontBrakeBias + rearBrk * phys.rearBrakeBias)
+        : baseBrake;
       const handbrake = playing && (liveInput.handbrake || this.keys.has(' '));
+      const nitroActive = playing && this.engineRunning && v.fuel > 0 && (liveInput.nitro || this.keys.has('shift'));
+      const clutchHeld = playing && driving.transmission === 'manual' && !easyMode && liveInput.clutch;
+
+      // Ground height & real slope grade calculation
+      const gyNow = this.physics.groundHeightAt(v.x, v.z);
+      const lookStep = 2.0;
+      const gyAhead = this.physics.groundHeightAt(v.x + Math.sin(v.yaw) * lookStep, v.z + Math.cos(v.yaw) * lookStep);
+      const slopeTan = (gyAhead - gyNow) / lookStep;
+      const slopeDeg = Math.round((Math.atan(slopeTan) * 180) / Math.PI);
+
+      // Surface grip: wet rain vs dirt/off-road vs dry asphalt
+      const isWetSurface = store.weather === 'rain' || store.weather === 'heavy_rain';
+      const onOffroad = Math.abs(v.x) > 360 || Math.abs(v.z) > 380;
+      let surfaceGrip = phys.dryGrip;
+      if (isWetSurface) surfaceGrip = Math.min(surfaceGrip, phys.wetGrip);
+      if (onOffroad) surfaceGrip = Math.min(surfaceGrip, phys.dirtGrip);
+      if (easyMode) surfaceGrip = Math.max(EASY_MODE_TUNING.gripFloor, surfaceGrip);
 
       const isManual = driving.transmission === 'manual';
+      const totalGears = phys.gearRatios.length;
+      if (isManual) this.manualGear = THREE.MathUtils.clamp(this.manualGear, phys.reverseRatio > 0 ? -1 : 0, totalGears);
+      const maxSpeedBase = meta.maxSpeed * (nitroActive ? phys.nitroTopSpeedBonus : 1.0);
+      const speedNormAbs = Math.min(1, Math.abs(v.speed) / Math.max(6, maxSpeedBase));
+
+      // Compute active gear & RPM curve
+      let activeGearIdx = 1;
+      if (isManual) {
+        activeGearIdx = this.manualGear;
+      } else if (v.speed < -0.45 && phys.reverseRatio > 0) {
+        activeGearIdx = -1;
+      } else if (Math.abs(v.speed) < 0.35 && throttle < 0.05) {
+        activeGearIdx = 0;
+      } else {
+        activeGearIdx = Math.max(1, Math.min(totalGears, Math.ceil(speedNormAbs * totalGears)));
+      }
       const gearCapRatio = isManual
-        ? this.manualGear <= 0
+        ? activeGearIdx <= 0
           ? 0.35
-          : [0.18, 0.28, 0.48, 0.68, 0.85, 1.0][Math.min(5, this.manualGear)]
+          : Math.min(1.0, (activeGearIdx / totalGears) * 0.92 + 0.14)
         : 1.0;
-      const engineFactor = (0.68 + (v.engineHealth / 100) * 0.32) * (1 / Math.sqrt(Math.max(0.85, mass * 0.85)));
 
-      if (v.fuel > 0) {
-        if (throttle > 0.05 && (!isManual || this.manualGear > 0)) {
-          v.speed += meta.accel * engineFactor * throttle * dt;
-        } else if (throttle > 0.05 && isManual && this.manualGear === -1) {
-          v.speed -= meta.accel * 0.55 * throttle * dt;
+      const gearBandMin = activeGearIdx > 1 ? ((activeGearIdx - 1) / totalGears) * 0.72 : 0;
+      const gearBandMax = activeGearIdx > 0 ? (activeGearIdx / totalGears) : 0.35;
+      const inGearRatio = THREE.MathUtils.clamp((speedNormAbs - gearBandMin) / Math.max(0.18, gearBandMax - gearBandMin), 0, 1);
+      const targetRpm01 = this.engineRunning
+        ? clutchHeld || activeGearIdx === 0
+          ? 0.12 + throttle * 0.82
+          : THREE.MathUtils.clamp(0.14 + inGearRatio * 0.82 + throttle * 0.08 + (nitroActive ? 0.12 : 0), 0.12, 1.0)
+        : 0;
+      this.vehicleRpm01 = THREE.MathUtils.damp(this.vehicleRpm01, targetRpm01, 10, dt);
+      const rpmValue = Math.round(phys.idleRpm + this.vehicleRpm01 * (phys.redlineRpm - phys.idleRpm));
+
+      const healthFactor = 0.68 + (v.engineHealth / 100) * 0.32;
+      const torqueFactor = evaluateTorqueCurve(this.vehicleRpm01, phys);
+      const powerMult = healthFactor * torqueFactor * (nitroActive ? phys.nitroAccelBonus : 1.0);
+
+      // Drive force (requires engine ON, fuel, and clutch released)
+      let absActive = false;
+      if (this.engineRunning && v.fuel > 0 && !clutchHeld) {
+        if (throttle > 0.05 && (!isManual || activeGearIdx > 0)) {
+          v.speed += meta.accel * powerMult * throttle * dt;
+        } else if (throttle > 0.05 && isManual && activeGearIdx === -1 && phys.reverseRatio > 0) {
+          v.speed -= meta.accel * 0.56 * throttle * dt;
         }
-        if (brake > 0.05) {
-          if (v.speed > 0.8) {
-            v.speed -= meta.brake * brake * dt;
-            if (meta.isTruck && v.speed > 8 && Math.random() < dt * 2) this.audio.playAirBrake();
-          } else if (!isManual) {
-            v.speed -= meta.accel * 0.55 * brake * dt;
+      }
+
+      // Slope gravity effect (uphill slows, downhill accelerates)
+      const slopeAssist = easyMode ? EASY_MODE_TUNING.slopeAssistScale : 1.0;
+      if (Math.abs(slopeTan) > 0.02) {
+        v.speed -= slopeTan * 9.81 * 0.42 * phys.slopeGravityScale * slopeAssist * dt;
+      }
+
+      // Service brakes with ABS modulation & wet/dirt grip limit
+      if (brake > 0.05) {
+        if (v.speed > 0.6) {
+          const absTrig = (phys.absEnabled || easyMode) && brake > phys.absThreshold && surfaceGrip < 0.85 && v.speed > 5;
+          let brakeMod = 1.0;
+          if (absTrig) {
+            absActive = true;
+            this.absPulseTimer -= dt;
+            brakeMod = Math.sin(this.elapsed * 38) > 0 ? 1.05 : 0.62;
+            if (this.absPulseTimer <= 0) {
+              this.absPulseTimer = 0.14;
+              this.audio.playAbsPulse();
+            }
           }
+          const bAssist = easyMode ? EASY_MODE_TUNING.brakeAssist : 1.0;
+          v.speed -= meta.brake * phys.serviceBrake * brake * brakeMod * Math.max(0.62, surfaceGrip) * bAssist * dt;
+          if ((meta.isTruck || v.type === 'bus') && v.speed > 7 && Math.random() < dt * 2) this.audio.playAirBrake();
+        } else if (!isManual && this.engineRunning && phys.reverseRatio > 0) {
+          v.speed -= meta.accel * 0.52 * brake * dt;
         }
       }
+
       if (handbrake) {
-        v.speed *= Math.max(0, 1 - dt * 3.8);
+        v.speed *= Math.max(0, 1 - dt * phys.handbrake * Math.max(0.68, surfaceGrip));
       } else if (throttle < 0.05 && brake < 0.05) {
-        v.speed *= Math.max(0, 1 - dt * 1.9);
+        v.speed *= Math.max(0, 1 - dt * phys.engineBrake * 0.85);
       }
 
-      const maxForward = meta.maxSpeed * engineFactor * gearCapRatio;
-      v.speed = THREE.MathUtils.clamp(v.speed, -meta.maxSpeed * 0.35, maxForward);
+      const maxRev = phys.reverseRatio > 0 ? maxSpeedBase * 0.35 : 0;
+      const maxForward = maxSpeedBase * healthFactor * gearCapRatio;
+      v.speed = THREE.MathUtils.clamp(v.speed, -maxRev, maxForward);
       if (Math.abs(v.speed) < 0.04) v.speed = 0;
 
       // Speed-sensitive steering + handbrake drift yaw boost
-      const speedNorm = Math.min(1, Math.abs(v.speed) / Math.max(12, meta.maxSpeed));
-      const speedSensitiveLimit = THREE.MathUtils.lerp(0.52, 0.28, speedNorm);
-      v.steerAngle = THREE.MathUtils.lerp(v.steerAngle, -steerInput * speedSensitiveLimit, Math.min(1, dt * (handbrake ? 11 : 8)));
+      const speedSensitiveLimit = THREE.MathUtils.lerp(0.54, 0.27, speedNormAbs);
+      const steerRate = easyMode ? EASY_MODE_TUNING.steerSmoothRate : handbrake ? 11 : 8;
+      v.steerAngle = THREE.MathUtils.lerp(v.steerAngle, -steerInput * speedSensitiveLimit, Math.min(1, dt * steerRate));
       if (Math.abs(v.speed) > 0.25) {
         const dirSign = v.speed >= 0 ? 1 : -1;
         const speedTurnFactor = Math.min(1, Math.abs(v.speed) / 6);
-        const driftMult = handbrake ? 1.48 / grip : 1.0 / Math.max(0.85, grip);
+        const driftMult = handbrake ? 1.48 / Math.max(0.65, surfaceGrip) : 1.0 / Math.max(0.75, surfaceGrip);
         v.yaw += v.steerAngle * meta.turnSpeed * speedTurnFactor * driftMult * dirSign * dt;
       }
 
@@ -2883,13 +3141,31 @@ export class GameEngine {
       v.x = resolved.x;
       v.z = resolved.z;
 
-      // Realistic chassis body roll (turns) & pitch squat/dive (accel/brake)
+      // Realistic chassis body roll / bike lean & pitch squat/dive
       const accelRate = (v.speed - this.lastSpeed) / Math.max(0.008, dt);
       this.lastSpeed = v.speed;
-      const targetRoll = THREE.MathUtils.clamp(-v.steerAngle * (v.speed / 22) * 0.14 * rollFactor, -0.095, 0.095);
-      const targetPitch = THREE.MathUtils.clamp(-accelRate * 0.0032 * rollFactor, -0.055, 0.055);
-      this.chassisRoll = THREE.MathUtils.damp(this.chassisRoll, targetRoll, 9, dt);
-      this.chassisPitch = THREE.MathUtils.damp(this.chassisPitch, targetPitch, 9, dt);
+      const rollScale = easyMode ? EASY_MODE_TUNING.rollScale : 1.0;
+      if (phys.isBike) {
+        const maxLeanRad = THREE.MathUtils.degToRad(phys.maxLeanDeg);
+        const targetLean = THREE.MathUtils.clamp(
+          v.steerAngle * (v.speed / 14) * maxLeanRad * (easyMode ? 0.72 : 1.0),
+          -maxLeanRad,
+          maxLeanRad
+        );
+        this.bikeLeanAngle = THREE.MathUtils.damp(
+          this.bikeLeanAngle,
+          targetLean,
+          phys.leanResponsiveness * (easyMode ? EASY_MODE_TUNING.bikeBalanceScale : 1.0),
+          dt
+        );
+        this.chassisRoll = this.bikeLeanAngle;
+      } else {
+        const targetRoll = THREE.MathUtils.clamp(-v.steerAngle * (v.speed / 21) * 0.14 * phys.bodyRollFactor * rollScale, -0.11, 0.11);
+        this.chassisRoll = THREE.MathUtils.damp(this.chassisRoll, targetRoll, phys.suspensionDamping, dt);
+      }
+      const diveMult = accelRate < 0 ? phys.brakeDiveFactor : phys.accelSquatFactor;
+      const targetPitch = THREE.MathUtils.clamp(-accelRate * 0.0032 * diveMult * rollScale + slopeTan * 0.45, -0.14, 0.14);
+      this.chassisPitch = THREE.MathUtils.damp(this.chassisPitch, targetPitch, phys.suspensionDamping, dt);
 
       // Tire dust / drift smoke particles & spatial stereo screech
       const isDrifting = (handbrake || Math.abs(v.steerAngle) > 0.24) && Math.abs(v.speed) > 9.5;
@@ -2908,38 +3184,43 @@ export class GameEngine {
       }
 
       const absKmh = Math.abs(v.speed) * 3.6;
-      if (absKmh > 2 && v.fuel > 0) {
-        v.fuel = Math.max(0, v.fuel - meta.fuelBurn * dt * 0.32);
-        v.cleanliness = Math.max(18, v.cleanliness - dt * (store.weather === 'rain' ? 0.55 : 0.14));
+      if (absKmh > 2 && v.fuel > 0 && this.engineRunning) {
+        const fuelMult = nitroActive ? 1.8 : 1.0;
+        v.fuel = Math.max(0, v.fuel - meta.fuelBurn * fuelMult * dt * 0.32);
+        v.cleanliness = Math.max(18, v.cleanliness - dt * (isWetSurface ? 0.55 : 0.14));
         v.rig.setDirtLevel(v.cleanliness);
         v.tyreHealth = Math.max(20, v.tyreHealth - dt * 0.045);
         v.oilHealth = Math.max(15, v.oilHealth - dt * 0.035);
       }
 
-      // Compute gear & trigger shift sound
-      const gear = isManual
-        ? this.manualGear === -1
+      // Compute gear string & trigger shift sound + high-speed exhaust flame burst!
+      const gear =
+        activeGearIdx === -1
           ? 'R'
-          : this.manualGear === 0
+          : activeGearIdx === 0
             ? 'N'
-            : String(this.manualGear)
-        : v.speed < -0.5
-          ? 'R'
-          : absKmh < 1
-            ? 'N'
-            : absKmh < 22
-              ? '1'
-              : absKmh < 42
-                ? '2'
-                : absKmh < 65
-                  ? '3'
-                  : absKmh < 92
-                    ? '4'
-                    : '5';
+            : String(activeGearIdx);
       if (gear !== v.lastGear && playing) {
+        const prevGear = v.lastGear;
         v.lastGear = gear;
-        if (gear !== 'N') this.audio.playGearShift();
+        if (gear !== 'N') {
+          this.audio.playGearShift();
+          if (absKmh >= phys.exhaustFlameSpeedKmh && prevGear !== 'N' && prevGear !== 'R') {
+            this.exhaustFlameTimer = 0.24;
+            this.audio.playExhaustPop();
+          }
+        }
       }
+
+      // Exhaust flame intensity (sustained while Nitro active at speed, brief pop on high-speed shift)
+      this.exhaustFlameTimer = Math.max(0, this.exhaustFlameTimer - dt);
+      const flameIntensity =
+        nitroActive && absKmh > 12 && phys.exhaustFlameSpeedKmh < 500
+          ? 0.95
+          : this.exhaustFlameTimer > 0
+            ? Math.min(1, this.exhaustFlameTimer * 4.5)
+            : 0;
+      v.rig.setExhaustFlame(flameIntensity, this.elapsed);
 
       for (const tr of this.traffic) {
         const tx = tr.axis === 'ns' ? tr.lanePos : tr.pos;
@@ -2947,6 +3228,7 @@ export class GameEngine {
         if (Math.hypot(v.x - tx, v.z - tz) < v.rig.radius + 1.8 && Math.abs(v.speed) > 6) {
           v.speed *= -0.25;
           v.bodyHealth = Math.max(15, v.bodyHealth - 3);
+          for (let sp = 0; sp < 10; sp++) this.fxParticles.emitSpark((v.x + tx) * 0.5, this.playerY, (v.z + tz) * 0.5);
           if (store.wantedLevel < 2) {
             store.setWantedLevel(store.wantedLevel + 1);
             this.wantedDecayTimer = 14;
@@ -2964,6 +3246,31 @@ export class GameEngine {
       for (const w of v.rig.wheels) w.rotation.x = v.wheelSpin;
       for (const p of v.rig.frontWheelPivots) p.rotation.y = v.steerAngle;
 
+      // Per-wheel independent suspension vertical bounce (stronger on dirt/off-road)
+      this.suspBobPhase += dt * (4 + absKmh * 0.35);
+      const bobAmp = phys.suspensionTravel * (onOffroad ? 0.55 : 0.16) * Math.min(1, absKmh / 22);
+      for (let wi = 0; wi < v.rig.wheelPivots.length; wi++) {
+        const baseY = v.rig.wheelBaseY[wi] ?? 0.35;
+        v.rig.wheelPivots[wi].position.y = baseY + Math.sin(this.suspBobPhase + wi * 1.7) * bobAmp;
+      }
+
+      // Windshield wipers (auto-run during rain or when manually toggled ON)
+      const wipersRunning = phys.hasWipers && (this.wipersActive || isWetSurface);
+      if (wipersRunning) {
+        this.wiperPhase = (this.wiperPhase + dt * phys.wiperSpeedHz * (store.weather === 'heavy_rain' ? 1.4 : 1.0)) % 1;
+        this.wiperSoundTimer -= dt;
+        if (this.wiperSoundTimer <= 0 && store.cameraMode === 2) {
+          this.wiperSoundTimer = 1 / Math.max(0.5, phys.wiperSpeedHz);
+          this.audio.playWiperSwish();
+        }
+      }
+      v.rig.setWipers(this.wiperPhase, wipersRunning);
+
+      // Ambient cabin light strip & live cockpit dashboard meters
+      const isDark = store.timeOfDay < 6.2 || store.timeOfDay > 18.2;
+      v.rig.setAmbientStrip(this.engineRunning ? (isDark || v.headlightsOn ? 1.05 : 0.35) : 0.04);
+      v.rig.updateDashboardMeters(absKmh, this.vehicleRpm01, gear, v.fuel / v.maxFuel, absActive, this.engineRunning);
+
       // Live 3D interior cockpit animations + reverse lights
       if (v.rig.steeringWheel) v.rig.steeringWheel.rotation.z = -v.steerAngle * 2.2;
       if (v.rig.pedalGas) v.rig.pedalGas.rotation.x = throttle * 0.35;
@@ -2977,7 +3284,46 @@ export class GameEngine {
       this.playerYaw = v.yaw;
       this.playerY = gy;
 
-      this.audio.updateEngine(playing, absKmh, this.getEngineKind(v.type), v.speed < -0.5);
+      // Global rain water spray plumes behind vehicle tires + high-speed camera FOV surge
+      if (isWetSurface && absKmh > 14 && store.settings.graphics !== 'LOW') {
+        const rx = Math.cos(v.yaw);
+        const rz = -Math.sin(v.yaw);
+        const bx = -Math.sin(v.yaw);
+        const bz = -Math.cos(v.yaw);
+        const sideW = v.rig.radius * 0.42;
+        const sprayAmt = store.weather === 'heavy_rain' ? 2 : 1;
+        for (let k = 0; k < sprayAmt; k++) {
+          for (const sx of [-1, 1]) {
+            this.fxParticles.emitSpray(
+              v.x + bx * (v.rig.radius * 0.62) + rx * sx * sideW,
+              gy + 0.08,
+              v.z + bz * (v.rig.radius * 0.62) + rz * sx * sideW,
+              bx * Math.min(8, absKmh * 0.08) + rx * sx * 1.1,
+              1.1 + Math.min(2.6, absKmh * 0.025),
+              bz * Math.min(8, absKmh * 0.08) + rz * sx * 1.1
+            );
+          }
+        }
+      }
+      // Subtle dynamic FOV surge & high-speed vibration
+      if (!this.activeCutscene && store.screen === 'playing') {
+        const targetFov = this.baseFov + Math.min(13, Math.max(0, (absKmh - 42) * 0.14) + (nitroActive ? 4 : 0));
+        if (Math.abs(this.camera.fov - targetFov) > 0.15) {
+          this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 4.2, dt);
+          this.camera.updateProjectionMatrix();
+        }
+      }
+
+      this.audio.updateEngine(
+        playing,
+        absKmh,
+        this.getEngineKind(v.type),
+        v.speed < -0.5,
+        this.vehicleRpm01,
+        throttle,
+        nitroActive,
+        this.engineRunning
+      );
 
       liveTelemetry.vehicleSpeedKmh = Math.round(absKmh);
       liveTelemetry.vehicleFuel = v.fuel;
@@ -2988,6 +3334,13 @@ export class GameEngine {
       liveTelemetry.vehicleCondition = Math.round((v.engineHealth + v.tyreHealth + v.oilHealth + v.bodyHealth) / 4);
       liveTelemetry.vehicleHeadlights = v.headlightsOn;
       liveTelemetry.vehicleIndicator = v.indicator;
+      liveTelemetry.vehicleRpm = rpmValue;
+      liveTelemetry.vehicleRpm01 = this.vehicleRpm01;
+      liveTelemetry.vehicleAbsActive = absActive;
+      liveTelemetry.vehicleSlopeDeg = slopeDeg;
+      liveTelemetry.vehicleFlameIntensity = flameIntensity;
+      liveTelemetry.engineRunning = this.engineRunning;
+      liveTelemetry.wipersActive = wipersRunning;
 
       _focusVec.set(v.x, 0, v.z);
       this.cameraCtrl.update(
@@ -3491,6 +3844,12 @@ export class GameEngine {
             v.headlightsOn,
             v.indicator
           );
+          store.setVehicleMechanicsHud(
+            liveTelemetry.vehicleRpm,
+            liveTelemetry.vehicleRpm01,
+            liveTelemetry.vehicleAbsActive,
+            liveTelemetry.vehicleSlopeDeg
+          );
         }
 
         const entities: MinimapEntity[] = [];
@@ -3520,6 +3879,7 @@ export class GameEngine {
     } else if (store.screen === 'paused') {
       this.audio.updateEngine(false, 0, 'car');
       this.audio.updateWeather(false, false);
+      this.audio.pauseStoryAudio();
     }
 
     this.fpsAccum += dt;
@@ -3591,6 +3951,9 @@ export class GameEngine {
     this.stadium.dispose();
     this.railways.dispose();
     this.communityWorld.dispose();
+    this.ultraWaterfalls.dispose();
+    this.roadWeather.dispose();
+    this.fxParticles.dispose();
     if (this.taxiRig) this.taxiRig.dispose();
     this.textures.dispose();
     this.audio.dispose();

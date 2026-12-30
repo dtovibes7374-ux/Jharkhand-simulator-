@@ -609,6 +609,29 @@ export function SettingsModal() {
               </div>
 
               <div>
+                <div className="text-xs text-slate-300 mb-1.5">Driving Assist (Easy Mode)</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    [false, 'Realistic Physics'],
+                    [true, 'Easy Mode (Beginners)'],
+                  ] as const).map(([val, label]) => (
+                    <button
+                      key={String(val)}
+                      type="button"
+                      onClick={() => updateDrivingSettings({ easyMode: val })}
+                      className={`rounded-lg py-2 text-xs font-bold ${
+                        Boolean(settings.driving.easyMode) === val
+                          ? 'bg-emerald-500 text-slate-950'
+                          : 'bg-white/10 text-slate-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
                 <div className="text-xs text-slate-300 mb-1.5">Brake / Accelerator Layout</div>
                 <div className="grid grid-cols-2 gap-2">
                   {([

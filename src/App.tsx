@@ -25,6 +25,8 @@ import { AutoServiceModal, CarWashModal, HomeModal, JobsModal } from './game/ui/
 import { CameraAndDroneHUD, SmartphoneModal } from './game/ui/SmartphoneModal';
 import { StoreModal } from './game/ui/StoreModal';
 import { CutsceneOverlay, StoryEpisodesModal } from './game/ui/StoryOverlay';
+import { CarConsoleModal } from './game/ui/CarConsoleModal';
+import { PromotionPopup } from './game/ui/PromotionPopup';
 import { OfflineIndicator } from './game/pwa/PWAInstallButton';
 
 declare global {
@@ -45,6 +47,9 @@ export default function App() {
     // Handles hardware back button in Android WebView and Escape key navigation.
     // Returns true if the game consumed the back press; false lets Android trigger exit confirm.
     const handleBack = (): boolean => {
+      if (window.__jharkhandClosePromoPopup?.()) {
+        return true;
+      }
       const state = useGameStore.getState();
       if (state.phoneCameraActive) {
         state.setPhoneCameraState({ phoneCameraActive: false });
@@ -56,6 +61,10 @@ export default function App() {
       }
       if (state.shopSession !== null) {
         state.setShopSession(null);
+        return true;
+      }
+      if (state.carConsoleOpen) {
+        state.setCarConsoleOpen(false);
         return true;
       }
       if (state.overlay !== 'none') {
@@ -135,6 +144,8 @@ export default function App() {
       {overlay === 'phone' && <SmartphoneModal />}
       {overlay === 'store' && <StoreModal />}
       {overlay === 'story' && <StoryEpisodesModal />}
+      <CarConsoleModal />
+      <PromotionPopup />
 
       <OfflineIndicator />
     </main>

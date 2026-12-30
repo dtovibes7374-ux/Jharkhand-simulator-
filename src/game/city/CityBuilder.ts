@@ -17,6 +17,7 @@ import {
 import { PhysicsWorld } from '../PhysicsWorld';
 import { createSignboardTexture, type ProceduralTexturePack } from '../textures';
 import { buildMedininagarLandmarks } from './MedininagarReconstruction';
+import { buildPromotionPosters } from '../world/PromotionPosters';
 
 export interface TrafficLightNode {
   id: string;
@@ -684,6 +685,8 @@ export function buildDaltonganjCity(
   );
   group.add(medininagarLandmarks.group);
   disposables.push(medininagarLandmarks);
+
+  buildPromotionPosters(group, physics, maxAnisotropy, disposables);
 
   const poleMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.65 }));
   const lampPositions: [number, number, number][] = [];

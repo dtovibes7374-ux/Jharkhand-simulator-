@@ -6,17 +6,21 @@ import {
   Car,
   ChevronLeft,
   ChevronRight,
+  Disc3,
   DoorOpen,
   Eye,
+  Flame,
   Footprints,
   Hand,
   Home,
   Lamp,
   Lightbulb,
   Megaphone,
+  Power,
   ShoppingBag,
   Smartphone,
   Volume2,
+  Wind,
   Wrench,
 } from 'lucide-react';
 import { CAMERA_MODE_LABELS, gameActions, liveInput, useGameStore } from '../GameState';
@@ -162,7 +166,14 @@ export function MobileControls() {
   const doorsOpen = useGameStore((s) => s.doorsOpen);
   const cabinLightOn = useGameStore((s) => s.cabinLightOn);
   const rearViewActive = useGameStore((s) => s.rearViewActive);
+  const currentVehicleType = useGameStore((s) => s.currentVehicleType);
+  const engineRunning = useGameStore((s) => s.engineRunning);
+  const wipersActive = useGameStore((s) => s.wipersActive);
+  const vehicleRpm01 = useGameStore((s) => s.vehicleRpm01);
+  const vehicleAbsActive = useGameStore((s) => s.vehicleAbsActive);
+  const vehicleSlopeDeg = useGameStore((s) => s.vehicleSlopeDeg);
   const setOverlay = useGameStore((s) => s.setOverlay);
+  const isBike = currentVehicleType === 'commuter_bike' || currentVehicleType === 'sport_bike';
 
   const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
   const joyPointerId = useRef<number | null>(null);
@@ -177,6 +188,10 @@ export function MobileControls() {
     liveInput.throttle = 0;
     liveInput.brake = 0;
     liveInput.handbrake = false;
+    liveInput.clutch = false;
+    liveInput.frontBrake = 0;
+    liveInput.rearBrake = 0;
+    liveInput.nitro = false;
     liveInput.run = false;
     setJoyKnob({ x: 0, y: 0 });
     return () => {
@@ -186,6 +201,10 @@ export function MobileControls() {
       liveInput.throttle = 0;
       liveInput.brake = 0;
       liveInput.handbrake = false;
+      liveInput.clutch = false;
+      liveInput.frontBrake = 0;
+      liveInput.rearBrake = 0;
+      liveInput.nitro = false;
       liveInput.run = false;
     };
   }, [inVehicle]);
@@ -422,6 +441,47 @@ export function MobileControls() {
                 >
                   REAR
                 </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    gameActions.toggleEngine?.();
+                  }}
+                  className={`hud-btn h-8 px-2 rounded-md flex items-center gap-1 text-[10px] font-bold ${
+                    engineRunning ? 'border-emerald-400 text-emerald-300' : 'border-rose-400 text-rose-300'
+                  }`}
+                  aria-label="Engine Start Stop"
+                >
+                  <Power className="w-3.5 h-3.5" />
+                  {engineRunning ? 'ON' : 'OFF'}
+                </button>
+                {!isBike && currentVehicleType !== 'tractor' && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      gameActions.toggleWipers?.();
+                    }}
+                    className={`hud-btn h-8 px-2 rounded-md flex items-center gap-1 text-[10px] font-bold ${
+                      wipersActive ? 'border-sky-400 text-sky-300' : 'text-slate-300'
+                    }`}
+                    aria-label="Toggle Windshield Wipers"
+                  >
+                    <Wind className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    gameActions.toggleCarConsole?.();
+                  }}
+                  className="hud-btn h-8 px-2 rounded-md flex items-center gap-1 text-[10px] font-bold border-sky-400/60 text-sky-300"
+                  aria-label="Open Car Audio & YouTube Console"
+                >
+                  <Disc3 className="w-3.5 h-3.5" />
+                  <span>AUDIO</span>
+                </button>
               </div>
             )}
 
@@ -512,8 +572,8 @@ export function MobileControls() {
                   {vehicleGear}
                 </div>
               )}
-              <div className="min-w-[78px] sm:min-w-[96px]">
-                <div className="flex items-center justify-between text-[10px] text-slate-300 mb-1">
+              <div className="min-w-[84px] sm:min-w-[106px]">
+                <div className="flex items-center justify-between text-[10px] text-slate-300 mb-0.5">
                   <span className="truncate max-w-[56px] sm:max-w-[74px]">{vehicleName}</span>
                   <span className="font-mono tabular-nums">{fuelPct}%</span>
                 </div>
@@ -522,6 +582,20 @@ export function MobileControls() {
                     className={`h-full transition-all ${fuelPct < 25 ? 'bg-red-500' : 'bg-amber-400'}`}
                     style={{ width: `${fuelPct}%` }}
                   />
+                </div>
+                {/* Live RPM Bar + ABS / Ignition / Slope telemetry */}
+                <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden mt-1">
+                  <div
+                    className={`h-full ${vehicleRpm01 > 0.82 ? 'bg-rose-500' : 'bg-sky-400'}`}
+                    style={{ width: `${Math.round(vehicleRpm01 * 100)}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[8px] font-mono text-slate-400 mt-0.5">
+                  <span>{engineRunning ? (driving.easyMode ? 'EASY' : 'RPM') : 'IGN OFF'}</span>
+                  <span className="flex items-center gap-1">
+                    {vehicleAbsActive && <span className="text-amber-300 font-bold">ABS</span>}
+                    {Math.abs(vehicleSlopeDeg) >= 3 && <span>{vehicleSlopeDeg > 0 ? '▲' : '▼'}{Math.abs(vehicleSlopeDeg)}°</span>}
+                  </span>
                 </div>
               </div>
             </div>
@@ -628,39 +702,82 @@ export function MobileControls() {
                 </button>
               </div>
             ) : (
-              <div className={`flex items-end gap-2 ${driving.brakePosition === 'swapped' ? 'flex-row-reverse' : ''}`}>
-                <HoldButton
-                  onPress={() => (liveInput.handbrake = true)}
-                  onRelease={() => (liveInput.handbrake = false)}
-                  className="hud-btn touch-control rounded-xl border-amber-400/50 text-amber-300 flex items-center justify-center font-bold"
-                  ariaLabel="Handbrake"
-                >
-                  <div style={{ width: Math.round(48 * pedalScale), height: Math.round(50 * pedalScale) }} className="flex items-center justify-center text-[10px]">
-                    HB
-                  </div>
-                </HoldButton>
+              <div className="flex flex-col items-end gap-1.5">
+                <div className="flex items-center gap-1.5">
+                  {driving.transmission === 'manual' && !driving.easyMode && (
+                    <HoldButton
+                      onPress={() => (liveInput.clutch = true)}
+                      onRelease={() => (liveInput.clutch = false)}
+                      className="hud-btn touch-control h-9 px-2.5 rounded-lg border-cyan-400/50 text-cyan-200 text-[10px] font-bold"
+                      ariaLabel="Clutch"
+                    >
+                      CLUTCH
+                    </HoldButton>
+                  )}
+                  {isBike && (
+                    <>
+                      <HoldButton
+                        onPress={() => (liveInput.frontBrake = 1)}
+                        onRelease={() => (liveInput.frontBrake = 0)}
+                        className="hud-btn touch-control h-9 px-2 rounded-lg border-orange-400/50 text-orange-200 text-[10px] font-bold"
+                        ariaLabel="Front Bike Brake"
+                      >
+                        FRT BRK
+                      </HoldButton>
+                      <HoldButton
+                        onPress={() => (liveInput.rearBrake = 1)}
+                        onRelease={() => (liveInput.rearBrake = 0)}
+                        className="hud-btn touch-control h-9 px-2 rounded-lg border-red-400/50 text-red-200 text-[10px] font-bold"
+                        ariaLabel="Rear Bike Brake"
+                      >
+                        RR BRK
+                      </HoldButton>
+                    </>
+                  )}
+                  <HoldButton
+                    onPress={() => (liveInput.nitro = true)}
+                    onRelease={() => (liveInput.nitro = false)}
+                    className="hud-btn touch-control h-9 px-2.5 rounded-lg border-orange-400/70 bg-orange-950/65 text-orange-300 text-[10px] font-black flex items-center gap-1"
+                    ariaLabel="Nitro Boost"
+                  >
+                    <Flame className="w-3.5 h-3.5" />
+                    NITRO
+                  </HoldButton>
+                </div>
+                <div className={`flex items-end gap-2 ${driving.brakePosition === 'swapped' ? 'flex-row-reverse' : ''}`}>
+                  <HoldButton
+                    onPress={() => (liveInput.handbrake = true)}
+                    onRelease={() => (liveInput.handbrake = false)}
+                    className="hud-btn touch-control rounded-xl border-amber-400/50 text-amber-300 flex items-center justify-center font-bold"
+                    ariaLabel="Handbrake"
+                  >
+                    <div style={{ width: Math.round(48 * pedalScale), height: Math.round(50 * pedalScale) }} className="flex items-center justify-center text-[10px]">
+                      HB
+                    </div>
+                  </HoldButton>
 
-                <HoldButton
-                  onPress={() => (liveInput.brake = 1)}
-                  onRelease={() => (liveInput.brake = 0)}
-                  className="hud-btn touch-control rounded-xl flex items-center justify-center text-red-300 font-semibold"
-                  ariaLabel="Brake or Reverse"
-                >
-                  <div style={{ width: Math.round(64 * pedalScale), height: Math.round(56 * pedalScale) }} className="flex items-center justify-center text-xs">
-                    BRAKE
-                  </div>
-                </HoldButton>
+                  <HoldButton
+                    onPress={() => (liveInput.brake = 1)}
+                    onRelease={() => (liveInput.brake = 0)}
+                    className="hud-btn touch-control rounded-xl flex items-center justify-center text-red-300 font-semibold"
+                    ariaLabel="Brake or Reverse"
+                  >
+                    <div style={{ width: Math.round(64 * pedalScale), height: Math.round(56 * pedalScale) }} className="flex items-center justify-center text-xs">
+                      BRAKE
+                    </div>
+                  </HoldButton>
 
-                <HoldButton
-                  onPress={() => (liveInput.throttle = 1)}
-                  onRelease={() => (liveInput.throttle = 0)}
-                  className="hud-btn touch-control rounded-xl bg-emerald-600/80 border-emerald-300/50 flex items-center justify-center text-white font-bold"
-                  ariaLabel="Accelerate"
-                >
-                  <div style={{ width: Math.round(72 * pedalScale), height: Math.round(64 * pedalScale) }} className="flex items-center justify-center text-xs">
-                    GAS
-                  </div>
-                </HoldButton>
+                  <HoldButton
+                    onPress={() => (liveInput.throttle = 1)}
+                    onRelease={() => (liveInput.throttle = 0)}
+                    className="hud-btn touch-control rounded-xl bg-emerald-600/80 border-emerald-300/50 flex items-center justify-center text-white font-bold"
+                    ariaLabel="Accelerate"
+                  >
+                    <div style={{ width: Math.round(72 * pedalScale), height: Math.round(64 * pedalScale) }} className="flex items-center justify-center text-xs">
+                      GAS
+                    </div>
+                  </HoldButton>
+                </div>
               </div>
             )}
           </div>

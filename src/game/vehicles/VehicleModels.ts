@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import type { VehicleCustomConfig, VehicleType } from '../GameState';
 import { VEHICLE_CATALOG } from './VehicleCatalog';
+import { getSharedVehicleTextures } from './NextGenDrivingFX';
 
 export interface VehicleRig {
   group: THREE.Group;
   chassisGroup: THREE.Group;
   wheels: THREE.Object3D[];
+  wheelPivots: THREE.Object3D[];
+  wheelBaseY: number[];
   frontWheelPivots: THREE.Object3D[];
   steeringWheel: THREE.Object3D | null;
   pedalBrake: THREE.Object3D | null;
@@ -15,7 +18,7 @@ export interface VehicleRig {
   decalMesh: THREE.Mesh | null;
   bodyMat: THREE.MeshPhysicalMaterial;
   rimMat: THREE.MeshStandardMaterial;
-  glassMat: THREE.MeshStandardMaterial;
+  glassMat: THREE.MeshPhysicalMaterial;
   seatMat: THREE.MeshStandardMaterial;
   interiorMat: THREE.MeshStandardMaterial;
   headlightMat: THREE.MeshStandardMaterial;
@@ -32,9 +35,29 @@ export interface VehicleRig {
   isTruck: boolean;
   setPaintColor: (hex: number) => void;
   setDirtLevel: (cleanliness0to100: number) => void;
+  setWetness: (wet01: number) => void;
+  setLightFX: (opts: {
+    headOn: boolean;
+    brakeOn: boolean;
+    blinkSide: -1 | 0 | 1;
+    blinkOn: boolean;
+    showCones: boolean;
+    intensity: number;
+  }) => void;
   setDoorsOpen: (open: boolean) => void;
   setCabinLight: (on: boolean) => void;
   setReverseLight: (on: boolean) => void;
+  setExhaustFlame: (intensity0to1: number, timeSec: number) => void;
+  setWipers: (phase01: number, active: boolean) => void;
+  setAmbientStrip: (intensity0to1: number, hexColor?: number) => void;
+  updateDashboardMeters: (
+    kmh: number,
+    rpm01: number,
+    gear: string,
+    fuel01: number,
+    absActive: boolean,
+    engineOn: boolean
+  ) => void;
   applyCustom: (custom: Partial<VehicleCustomConfig>) => void;
   dispose: () => void;
 }
@@ -65,55 +88,144 @@ function createPlateTexture(text: string): THREE.CanvasTexture {
   return tex;
 }
 
-function createDashboardTexture(isTruck: boolean): THREE.CanvasTexture {
+interface LiveDashHandle {
+  texture: THREE.CanvasTexture;
+  update: (
+    kmh: number,
+    rpm01: number,
+    gear: string,
+    fuel01: number,
+    absActive: boolean,
+    engineOn: boolean
+  ) => void;
+}
+
+function createLiveDashboard(isTruck: boolean): LiveDashHandle {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 128;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#0f141c';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(isTruck ? 110 : 140, 70, 40, Math.PI * 0.75, Math.PI * 2.25);
-  ctx.stroke();
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = 'bold 16px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('KM/H', isTruck ? 110 : 140, 88);
-
-  ctx.strokeStyle = '#f59e0b';
-  ctx.beginPath();
-  ctx.arc(isTruck ? 210 : 256, 70, 40, Math.PI * 0.75, Math.PI * 2.25);
-  ctx.stroke();
-  ctx.fillStyle = '#fbbf24';
-  ctx.fillText(isTruck ? 'AIR' : 'RPM', isTruck ? 210 : 256, 88);
-
-  if (isTruck) {
-    ctx.strokeStyle = '#22c55e';
-    ctx.beginPath();
-    ctx.arc(305, 70, 32, Math.PI * 0.75, Math.PI * 2.25);
-    ctx.stroke();
-    ctx.fillStyle = '#4ade80';
-    ctx.fillText('TEMP', 305, 86);
-  }
-
-  ctx.fillStyle = '#1e293b';
-  ctx.fillRect(352, 26, 140, 76);
-  ctx.strokeStyle = '#3b82f6';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(352, 26, 140, 76);
-  ctx.fillStyle = '#38bdf8';
-  ctx.font = 'bold 14px sans-serif';
-  ctx.fillText('DTO VIBES NAV', 422, 56);
-  ctx.fillStyle = '#22c55e';
-  ctx.font = '11px monospace';
-  ctx.fillText('MEDININAGAR · GPS', 422, 78);
-
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+
+  let lastSig = '';
+  const draw = (
+    kmh: number,
+    rpm01: number,
+    gear: string,
+    fuel01: number,
+    absActive: boolean,
+    engineOn: boolean
+  ) => {
+    const k = Math.round(kmh);
+    const r = Math.round(Math.max(0, Math.min(1, rpm01)) * 20);
+    const f = Math.round(Math.max(0, Math.min(1, fuel01)) * 20);
+    const sig = `${k}|${r}|${gear}|${f}|${absActive ? 1 : 0}|${engineOn ? 1 : 0}`;
+    if (sig === lastSig) return;
+    lastSig = sig;
+
+    ctx.fillStyle = '#090d14';
+    ctx.fillRect(0, 0, 512, 128);
+
+    // Subtle bezel line
+    ctx.strokeStyle = engineOn ? '#1e3a5f' : '#1f2937';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(2, 2, 508, 124);
+
+    if (!engineOn) {
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 20px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('IGNITION OFF', 256, 64);
+      tex.needsUpdate = true;
+      return;
+    }
+
+    // Left: Speedometer dial
+    const sx = 96;
+    const sy = 70;
+    const maxKmh = isTruck ? 120 : 200;
+    const spdFrac = Math.max(0, Math.min(1, kmh / maxKmh));
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 42, Math.PI * 0.78, Math.PI * 2.22);
+    ctx.stroke();
+
+    ctx.strokeStyle = spdFrac > 0.78 ? '#f97316' : '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 42, Math.PI * 0.78, Math.PI * (0.78 + 1.44 * spdFrac));
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 26px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(k), sx, sy - 2);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('KM/H', sx, sy + 20);
+
+    // Center-Left: RPM tachometer
+    const rx = 216;
+    const ry = 70;
+    const rpmFrac = Math.max(0, Math.min(1, rpm01));
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(rx, ry, 42, Math.PI * 0.78, Math.PI * 2.22);
+    ctx.stroke();
+
+    ctx.strokeStyle = rpmFrac > 0.84 ? '#ef4444' : '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(rx, ry, 42, Math.PI * 0.78, Math.PI * (0.78 + 1.44 * rpmFrac));
+    ctx.stroke();
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 26px monospace';
+    ctx.fillText(gear, rx, ry - 2);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText(isTruck ? 'GEAR / AIR' : 'GEAR / RPM', rx, ry + 20);
+
+    // Fuel bar & ABS lamp
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(284, 34, 22, 62);
+    const fh = Math.round(58 * Math.max(0, Math.min(1, fuel01)));
+    ctx.fillStyle = fuel01 < 0.25 ? '#ef4444' : '#22c55e';
+    ctx.fillRect(286, 94 - fh, 18, fh);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText('F', 295, 22);
+    ctx.fillText('E', 295, 108);
+
+    if (absActive) {
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(320, 24, 38, 18);
+      ctx.fillStyle = '#090d14';
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText('ABS', 339, 33);
+    }
+
+    // Right: Infotainment Touchscreen
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(326, 48, 168, 60);
+    ctx.strokeStyle = '#0ea5e9';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(326, 48, 168, 60);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText('SONIC DRIVE OS', 410, 68);
+    ctx.fillStyle = '#22c55e';
+    ctx.font = '10px monospace';
+    ctx.fillText('BASS AUDIO · GPS', 410, 88);
+
+    tex.needsUpdate = true;
+  };
+
+  draw(0, 0.12, 'N', 1, false, true);
+  return { texture: tex, update: draw };
 }
 
 function createTruckArtworkTexture(title: string, bg: string, accent: string): THREE.CanvasTexture {
@@ -234,7 +346,12 @@ export function buildVehicleModel(
   group.add(chassisGroup);
 
   const wheels: THREE.Object3D[] = [];
+  const wheelPivots: THREE.Object3D[] = [];
+  const wheelBaseY: number[] = [];
   const frontWheelPivots: THREE.Object3D[] = [];
+  const exhaustTipPositions: { x: number; y: number; z: number }[] = [];
+  const wiperPivots: THREE.Group[] = [];
+  let liveDash: LiveDashHandle | null = null;
   let steeringWheel: THREE.Object3D | null = null;
   let pedalBrake: THREE.Object3D | null = null;
   let pedalGas: THREE.Object3D | null = null;
@@ -246,41 +363,61 @@ export function buildVehicleModel(
 
   const isCar = Boolean(meta.isCar);
   const isTruck = Boolean(meta.isTruck) && type !== 'bus';
+  const isTractor = type === 'tractor';
   const cockpitOffset = new THREE.Vector3(0, 1.48, 0.15);
 
+  const sharedFX = getSharedVehicleTextures(8);
   const bodyMat = mat(
     new THREE.MeshPhysicalMaterial({
       color: baseColor.getHex(),
-      roughness: isTruck || type === 'bus' ? 0.36 : meta.category === 'supercar' || meta.category === 'sports' ? 0.12 : 0.2,
-      metalness: type === 'auto' ? 0.28 : 0.68,
+      roughness: isTruck || type === 'bus' ? 0.34 : meta.category === 'supercar' || meta.category === 'sports' ? 0.1 : 0.18,
+      metalness: type === 'auto' ? 0.3 : 0.72,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 1.45,
+      bumpScale: 0.0,
     })
   );
   const accentMat = mat(
     new THREE.MeshPhysicalMaterial({
       color: accent,
-      roughness: 0.34,
-      metalness: 0.38,
-      clearcoat: 0.6,
+      roughness: 0.32,
+      metalness: 0.42,
+      clearcoat: 0.7,
+      envMapIntensity: 1.25,
     })
   );
   const glassMat = mat(
-    new THREE.MeshStandardMaterial({
-      color: 0x0f2536,
-      roughness: 0.06,
-      metalness: 0.88,
+    new THREE.MeshPhysicalMaterial({
+      color: 0x0c2436,
+      roughness: 0.04,
+      metalness: 0.85,
+      ior: 1.5,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      envMapIntensity: 1.75,
       transparent: true,
       opacity: 0.44,
       depthWrite: false,
+      bumpScale: 0.0,
     })
   );
-  const tireMat = mat(new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.92, metalness: 0.04 }));
-  const rimMat = mat(new THREE.MeshStandardMaterial({ color: 0xd8dee6, roughness: 0.18, metalness: 0.94 }));
-  const brakeDiscMat = mat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.32, metalness: 0.86 }));
-  const caliperMat = mat(new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.5 }));
-  const trimMat = mat(new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.68, metalness: 0.3 }));
-  const chromeMat = mat(new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: 0.14, metalness: 0.96 }));
+  const tireMat = mat(
+    new THREE.MeshStandardMaterial({
+      map: sharedFX.tireMap,
+      bumpMap: sharedFX.tireBumpMap,
+      bumpScale: 0.035,
+      roughnessMap: sharedFX.tireRoughMap,
+      color: 0xffffff,
+      roughness: 0.9,
+      metalness: 0.06,
+    })
+  );
+  const rimMat = mat(new THREE.MeshStandardMaterial({ color: 0xdce3ec, roughness: 0.14, metalness: 0.96, envMapIntensity: 1.6 }));
+  const brakeDiscMat = mat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.28, metalness: 0.88 }));
+  const caliperMat = mat(new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.32, metalness: 0.52 }));
+  const trimMat = mat(new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.64, metalness: 0.34 }));
+  const chromeMat = mat(new THREE.MeshStandardMaterial({ color: 0xeff3f8, roughness: 0.1, metalness: 0.98, envMapIntensity: 1.85 }));
   const interiorMat = mat(new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.82, metalness: 0.06 }));
   const seatMat = mat(new THREE.MeshStandardMaterial({ color: 0x2f2822, roughness: 0.86, metalness: 0.04 }));
   const dashHighlightMat = mat(new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.52, metalness: 0.25 }));
@@ -306,6 +443,9 @@ export function buildVehicleModel(
   );
   const cabinLightMat = mat(
     new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde68a, emissiveIntensity: 0.08 })
+  );
+  const ambientStripMat = mat(
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.35 })
   );
 
   let plateTex = createPlateTexture('JH03 DV 2026');
@@ -375,7 +515,23 @@ export function buildVehicleModel(
 
     group.add(pivot);
     wheels.push(spin);
+    wheelPivots.push(pivot);
+    wheelBaseY.push(wy);
     if (isFront) frontWheelPivots.push(pivot);
+  };
+
+  // Helper to attach animated windshield wiper blades at a windshield base line
+  const addWiperPair = (wy: number, wz: number, spread: number, bladeLen: number, tiltX: number) => {
+    for (const sx of [-spread * 0.55, spread * 0.45]) {
+      const wp = new THREE.Group();
+      wp.position.set(sx, wy, wz);
+      wp.rotation.x = tiltX;
+      const arm = new THREE.Mesh(geo(new THREE.BoxGeometry(bladeLen, 0.02, 0.022)), trimMat);
+      arm.position.set(bladeLen * 0.44, 0, 0.015);
+      wp.add(arm);
+      chassisGroup.add(wp);
+      wiperPivots.push(wp);
+    }
   };
 
   let radius = 2.0;
@@ -415,10 +571,21 @@ export function buildVehicleModel(
     fMud.rotation.x = -0.3;
     fMud.position.set(0, 0.38, 0.72);
 
-    // Exhaust muffler
+    // Exhaust muffler + flame position
     const exh = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.055, 0.042, 0.82, 12)), chromeMat);
     exh.rotation.x = Math.PI / 2 - 0.12;
     exh.position.set(0.2, 0.38, -0.44);
+    exhaustTipPositions.push({ x: 0.2, y: 0.42, z: -0.92 });
+
+    // Twin rear coil shocks on retro cruiser bike
+    if (!isSport) {
+      for (const sx of [-0.15, 0.15]) {
+        const shock = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.024, 0.024, 0.38, 8)), chromeMat);
+        shock.position.set(sx, 0.56, -0.58);
+        shock.rotation.x = 0.25;
+        chassisGroup.add(shock);
+      }
+    }
 
     // Handlebar + grips + mirrors
     const handle = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.018, 0.018, 0.7, 10)), chromeMat);
@@ -447,10 +614,19 @@ export function buildVehicleModel(
 
     chassisGroup.add(engine, tank, seat, tail, fMud, exh, handle, hl, tl);
     if (isSport) {
-      const cowl = new THREE.Mesh(geo(createRoundedPanel(0.38, 0.42, 0.44, 0.06)), accentMat);
-      cowl.position.set(0, 0.86, 0.56);
-      cowl.rotation.x = -0.25;
-      chassisGroup.add(cowl);
+      // Sleek faired sport bike nose + side panels + tinted visor
+      const cowl = new THREE.Mesh(geo(createRoundedPanel(0.42, 0.44, 0.56, 0.07)), bodyMat);
+      cowl.position.set(0, 0.82, 0.5);
+      cowl.rotation.x = -0.22;
+      const visor = new THREE.Mesh(geo(new THREE.PlaneGeometry(0.28, 0.24)), glassMat);
+      visor.position.set(0, 1.09, 0.63);
+      visor.rotation.x = -0.68;
+      for (const sx of [-0.21, 0.21]) {
+        const winglet = new THREE.Mesh(geo(createRoundedPanel(0.05, 0.22, 0.42, 0.02)), accentMat);
+        winglet.position.set(sx, 0.72, 0.34);
+        chassisGroup.add(winglet);
+      }
+      chassisGroup.add(cowl, visor);
     }
     makeWheel(0, 0.34, 0.72, 0.34, isSport ? 0.14 : 0.11, true);
     makeWheel(0, 0.34, -0.7, 0.34, isSport ? 0.16 : 0.12, false);
@@ -469,6 +645,7 @@ export function buildVehicleModel(
     const windshield = new THREE.Mesh(geo(new THREE.PlaneGeometry(1.22, 0.56)), glassMat);
     windshield.position.set(0, 1.48, 1.04);
     windshield.rotation.x = -0.22;
+    addWiperPair(1.24, 1.12, 0.18, 0.42, -0.22);
 
     // Curved arched canvas auto canopy
     const canopy = new THREE.Mesh(
@@ -547,6 +724,7 @@ export function buildVehicleModel(
     const bumper = new THREE.Mesh(geo(createRoundedPanel(2.58, 0.28, 0.34, 0.06)), trimMat);
     bumper.position.set(0, 0.56, 4.18);
     chassisGroup.add(body, stripe, stripe2, windows, rack, destBoard, bumper);
+    addWiperPair(1.72, 4.24, 0.88, 0.62, -0.05);
 
     // Side mirrors
     for (const sx of [-1, 1]) {
@@ -565,6 +743,109 @@ export function buildVehicleModel(
     makeWheel(-1.18, 0.5, -2.55, 0.5, 0.38, false);
     makeWheel(1.18, 0.5, -2.55, 0.5, 0.38, false);
     cockpitOffset.set(0.62, 2.22, 3.35);
+  } else if (isTractor) {
+    // Original Unbranded Indian Agricultural Tractor (4WD blue & cream style, high-torque lugged rear tyres)
+    radius = 2.1;
+    const frame = new THREE.Mesh(geo(new THREE.BoxGeometry(0.88, 0.42, 2.75)), trimMat);
+    frame.position.set(0, 0.82, 0.08);
+    frame.castShadow = true;
+
+    const hood = new THREE.Mesh(geo(createRoundedPanel(0.86, 0.68, 1.82, 0.12)), bodyMat);
+    hood.position.set(0, 1.28, 0.62);
+    hood.castShadow = true;
+
+    const hoodStripe = new THREE.Mesh(geo(new THREE.BoxGeometry(0.89, 0.12, 1.65)), accentMat);
+    hoodStripe.position.set(0, 1.32, 0.62);
+
+    const noseGrille = new THREE.Mesh(geo(createRoundedPanel(0.68, 0.5, 0.09, 0.04)), accentMat);
+    noseGrille.position.set(0, 1.24, 1.54);
+    for (let s = -2; s <= 2; s++) {
+      const bar = new THREE.Mesh(geo(new THREE.BoxGeometry(0.56, 0.025, 0.11)), trimMat);
+      bar.position.set(0, 1.24 + s * 0.075, 1.55);
+      chassisGroup.add(bar);
+    }
+
+    // Exposed diesel engine block sides
+    const engBlock = new THREE.Mesh(geo(createRoundedPanel(0.96, 0.48, 0.96, 0.06)), trimMat);
+    engBlock.position.set(0, 0.96, 0.35);
+
+    // Tall vertical chrome exhaust stack with angled cap
+    const stack = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.055, 0.062, 1.35, 10)), chromeMat);
+    stack.position.set(0.42, 1.85, 0.88);
+    const muffler = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.095, 0.095, 0.48, 10)), trimMat);
+    muffler.position.set(0.42, 1.98, 0.88);
+
+    // Curved rear mudguards (fenders) over large lugged rear wheels
+    for (const sx of [-1, 1]) {
+      const fender = new THREE.Mesh(geo(new THREE.TorusGeometry(0.84, 0.18, 10, 16, Math.PI * 0.85)), bodyMat);
+      fender.rotation.y = Math.PI / 2;
+      fender.rotation.x = -0.1;
+      fender.position.set(sx * 0.9, 0.82, -0.78);
+      fender.castShadow = true;
+      const fenderStripe = new THREE.Mesh(geo(new THREE.BoxGeometry(0.28, 0.06, 0.85)), accentMat);
+      fenderStripe.position.set(sx * 0.9, 1.66, -0.78);
+      const hl = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 14)), headlightMat);
+      hl.rotation.x = Math.PI / 2;
+      hl.position.set(sx * 0.52, 1.18, 1.54);
+      const tl = new THREE.Mesh(geo(createRoundedPanel(0.18, 0.12, 0.08, 0.02)), taillightMat);
+      tl.position.set(sx * 0.88, 1.38, -1.52);
+      chassisGroup.add(fender, fenderStripe, hl, tl);
+    }
+
+    // Open driver cockpit: floor plate, sprung seat, steering column, rollbar
+    const footDeck = new THREE.Mesh(geo(new THREE.BoxGeometry(1.18, 0.08, 0.92)), trimMat);
+    footDeck.position.set(0, 0.96, -0.45);
+    const seatBase = new THREE.Mesh(geo(createRoundedPanel(0.48, 0.12, 0.44, 0.04)), seatMat);
+    seatBase.position.set(0, 1.26, -0.82);
+    const seatBack = new THREE.Mesh(geo(createRoundedPanel(0.46, 0.36, 0.1, 0.03)), seatMat);
+    seatBack.position.set(0, 1.46, -1.0);
+    const rollBarL = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.038, 0.038, 1.15, 8)), trimMat);
+    rollBarL.position.set(-0.56, 1.78, -1.16);
+    const rollBarR = rollBarL.clone();
+    rollBarR.position.x = 0.56;
+    const rollBarTop = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.038, 0.038, 1.16, 8)), trimMat);
+    rollBarTop.rotation.z = Math.PI / 2;
+    rollBarTop.position.set(0, 2.34, -1.16);
+
+    const dashPanel = new THREE.Mesh(geo(createRoundedPanel(0.72, 0.3, 0.28, 0.04)), interiorMat);
+    dashPanel.position.set(0, 1.48, -0.22);
+    liveDash = createLiveDashboard(false);
+    disposables.push(liveDash.texture);
+    const gaugeScreen = new THREE.Mesh(
+      geo(new THREE.PlaneGeometry(0.58, 0.16)),
+      mat(new THREE.MeshStandardMaterial({ map: liveDash.texture, emissiveMap: liveDash.texture, emissive: 0xffffff, emissiveIntensity: 0.72 }))
+    );
+    gaugeScreen.position.set(0, 1.54, -0.37);
+    gaugeScreen.rotation.y = Math.PI;
+
+    const twPivot = new THREE.Group();
+    twPivot.position.set(0, 1.62, -0.42);
+    twPivot.rotation.x = -0.65;
+    twPivot.add(
+      new THREE.Mesh(geo(new THREE.TorusGeometry(0.2, 0.025, 8, 18)), trimMat),
+      new THREE.Mesh(geo(new THREE.BoxGeometry(0.38, 0.035, 0.03)), chromeMat)
+    );
+    steeringWheel = twPivot;
+
+    // Rear agricultural hitch bar
+    const hitch = new THREE.Mesh(geo(new THREE.BoxGeometry(0.75, 0.1, 0.28)), trimMat);
+    hitch.position.set(0, 0.62, -1.48);
+
+    const fBumper = new THREE.Mesh(geo(new THREE.BoxGeometry(0.92, 0.18, 0.22)), trimMat);
+    fBumper.position.set(0, 0.76, 1.58);
+
+    chassisGroup.add(
+      frame, hood, hoodStripe, noseGrille, engBlock, stack, muffler,
+      footDeck, seatBase, seatBack, rollBarL, rollBarR, rollBarTop,
+      dashPanel, gaugeScreen, twPivot, hitch, fBumper
+    );
+
+    // Tall rear lugged wheels + smaller front steering wheels
+    makeWheel(-0.92, 0.72, -0.78, 0.72, 0.42, false);
+    makeWheel(0.92, 0.72, -0.78, 0.72, 0.42, false);
+    makeWheel(-0.78, 0.4, 1.15, 0.4, 0.22, true);
+    makeWheel(0.78, 0.4, 1.15, 0.4, 0.22, true);
+    cockpitOffset.set(0, 2.04, -0.82);
   } else if (isTruck) {
     // Realistic Indian Commercial Trucks (all 9 variants preserved & sculpted!)
     const isMulti = type === 'truck_multiaxle' || type === 'truck_longhaul';
@@ -603,6 +884,7 @@ export function buildVehicleModel(
     windshield.position.set(0, 2.32, cabZ + 1.08);
     windshield.renderOrder = 2;
     chassisGroup.add(windshield);
+    addWiperPair(1.98, cabZ + 1.12, 0.72, 0.58, -0.04);
 
     const visor = new THREE.Mesh(geo(createRoundedPanel(2.48, isDecorated ? 0.48 : 0.3, 0.56, 0.06)), accentMat);
     visor.position.set(0, 2.95, cabZ + 0.92);
@@ -620,11 +902,11 @@ export function buildVehicleModel(
     }
     const dash = new THREE.Mesh(geo(createRoundedPanel(2.18, 0.36, 0.48, 0.06)), interiorMat);
     dash.position.set(0, 1.85, cabZ + 0.82);
-    const dashTex = createDashboardTexture(true);
-    disposables.push(dashTex);
+    liveDash = createLiveDashboard(true);
+    disposables.push(liveDash.texture);
     const gauge = new THREE.Mesh(
       geo(new THREE.PlaneGeometry(1.05, 0.22)),
-      mat(new THREE.MeshStandardMaterial({ map: dashTex, emissiveMap: dashTex, emissive: 0xffffff, emissiveIntensity: 0.5 }))
+      mat(new THREE.MeshStandardMaterial({ map: liveDash.texture, emissiveMap: liveDash.texture, emissive: 0xffffff, emissiveIntensity: 0.7 }))
     );
     gauge.position.set(0.32, 1.9, cabZ + 0.56);
     gauge.rotation.y = Math.PI;
@@ -861,12 +1143,13 @@ export function buildVehicleModel(
     }
     chassisGroup.add(bumperF, bumperR, grille);
 
-    // Exhaust tailpipes
+    // Exhaust tailpipes + flame anchor tips
     for (const sx of isSuper || isSports ? [-0.52, 0.52] : [-0.52]) {
       const pipe = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.055, 0.055, 0.22, 10)), chromeMat);
       pipe.rotation.x = Math.PI / 2;
       pipe.position.set(sx, groundY + 0.12, -len * 0.5 - 0.08);
       chassisGroup.add(pipe);
+      exhaustTipPositions.push({ x: sx, y: groundY + 0.12, z: -len * 0.5 - 0.2 });
     }
 
     // Number Plates
@@ -907,6 +1190,7 @@ export function buildVehicleModel(
     rearWin.rotation.x = isJeep ? 0 : -0.26;
     rearWin.renderOrder = 2;
     chassisGroup.add(windshield, rearWin);
+    addWiperPair(beltY + 0.06, cabFrontZ + 0.04, width * 0.42, 0.46, isJeep ? -0.1 : -0.46);
 
     if (!isJeep) {
       for (const sx of [-1, 1]) {
@@ -944,15 +1228,17 @@ export function buildVehicleModel(
 
     const dash = new THREE.Mesh(geo(createRoundedPanel(width - 0.3, 0.32, 0.44, 0.06)), interiorMat);
     dash.position.set(0, beltY - 0.03, cabFrontZ - 0.26);
-    const dashTex = createDashboardTexture(false);
-    disposables.push(dashTex);
+    const ambientStrip = new THREE.Mesh(geo(new THREE.BoxGeometry(width - 0.38, 0.022, 0.03)), ambientStripMat);
+    ambientStrip.position.set(0, beltY - 0.08, cabFrontZ - 0.49);
+    liveDash = createLiveDashboard(false);
+    disposables.push(liveDash.texture);
     const gaugeScreen = new THREE.Mesh(
       geo(new THREE.PlaneGeometry(0.95, 0.18)),
-      mat(new THREE.MeshStandardMaterial({ map: dashTex, emissiveMap: dashTex, emissive: 0xffffff, emissiveIntensity: 0.55 }))
+      mat(new THREE.MeshStandardMaterial({ map: liveDash.texture, emissiveMap: liveDash.texture, emissive: 0xffffff, emissiveIntensity: 0.72 }))
     );
     gaugeScreen.position.set(0.16, beltY + 0.02, cabFrontZ - 0.49);
     gaugeScreen.rotation.y = Math.PI;
-    chassisGroup.add(dash, gaugeScreen);
+    chassisGroup.add(dash, ambientStrip, gaugeScreen);
 
     const wheelPivot = new THREE.Group();
     wheelPivot.position.set(driverX, beltY + 0.06, cabFrontZ - 0.56);
@@ -1075,21 +1361,175 @@ export function buildVehicleModel(
 
   if (shadowTexture) {
     const sh = new THREE.Mesh(
-      geo(new THREE.PlaneGeometry(radius * 2.25, radius * 2.95)),
+      geo(new THREE.PlaneGeometry(radius * 2.35, radius * 3.05)),
       mat(
         new THREE.MeshBasicMaterial({
           map: shadowTexture,
           color: 0x000000,
           transparent: true,
-          opacity: 0.54,
+          opacity: 0.62,
           depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
         })
       )
     );
     sh.rotation.x = -Math.PI / 2;
-    sh.position.y = 0.035;
+    sh.position.y = 0.032;
     group.add(sh);
   }
+
+  // Global volumetric headlight beam cones + bloom glow halos for EVERY vehicle
+  const isTwoOrThree = type === 'commuter_bike' || type === 'sport_bike' || type === 'auto';
+  const fxFrontZ = isTruck ? 4.05 : type === 'bus' ? 4.25 : isTwoOrThree ? (type === 'auto' ? 1.25 : 0.78) : radius * 0.96;
+  const fxRearZ = isTruck ? -4.0 : type === 'bus' ? -4.2 : isTwoOrThree ? (type === 'auto' ? -1.25 : -0.94) : -radius * 0.96;
+  const fxLightY = isTruck || type === 'bus' ? 1.02 : isTwoOrThree ? 0.88 : 0.74;
+  const fxSpreadX = isTwoOrThree ? 0 : isTruck || type === 'bus' ? 0.82 : 0.66;
+
+  const hlGlowMat = mat(
+    new THREE.SpriteMaterial({
+      map: sharedFX.headlightGlowTex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  const tlGlowMat = mat(
+    new THREE.SpriteMaterial({
+      map: sharedFX.taillightGlowTex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  const beamMat = mat(sharedFX.beamConeMat.clone());
+  const hlSprites: THREE.Sprite[] = [];
+  const tlSprites: THREE.Sprite[] = [];
+  const beamCones: THREE.Mesh[] = [];
+  const beamGeo = geo(new THREE.ConeGeometry(isTwoOrThree ? 1.2 : 1.7, isTwoOrThree ? 7.2 : 10.5, 14, 1, true));
+  beamGeo.rotateX(Math.PI / 2);
+
+  const sideXs = fxSpreadX > 0 ? [-fxSpreadX, fxSpreadX] : [0];
+  for (const sx of sideXs) {
+    const hs = new THREE.Sprite(hlGlowMat);
+    hs.position.set(sx, fxLightY, fxFrontZ + 0.14);
+    hs.scale.setScalar(isTwoOrThree ? 0.95 : 1.25);
+    hs.visible = false;
+    chassisGroup.add(hs);
+    hlSprites.push(hs);
+
+    const ts = new THREE.Sprite(tlGlowMat);
+    ts.position.set(sx, fxLightY + 0.04, fxRearZ - 0.14);
+    ts.scale.setScalar(isTwoOrThree ? 0.72 : 1.0);
+    ts.visible = false;
+    chassisGroup.add(ts);
+    tlSprites.push(ts);
+
+    const cone = new THREE.Mesh(beamGeo, beamMat);
+    cone.position.set(sx, fxLightY - 0.18, fxFrontZ + (isTwoOrThree ? 3.6 : 5.2));
+    cone.rotation.x = 0.07;
+    cone.visible = false;
+    chassisGroup.add(cone);
+    beamCones.push(cone);
+  }
+
+  // Animated Exhaust Flame cones (orange outer + blue inner core) for high-speed shifts & nitro
+  const flameOuterMat = mat(
+    new THREE.MeshBasicMaterial({
+      color: 0xff6b1a,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  const flameInnerMat = mat(
+    new THREE.MeshBasicMaterial({
+      color: 0x60a5fa,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  const flameOuterGeo = geo(new THREE.ConeGeometry(0.085, 0.62, 10));
+  flameOuterGeo.rotateX(-Math.PI / 2);
+  const flameInnerGeo = geo(new THREE.ConeGeometry(0.048, 0.38, 8));
+  flameInnerGeo.rotateX(-Math.PI / 2);
+  const flameGroups: THREE.Group[] = [];
+  for (const tip of exhaustTipPositions) {
+    const fg = new THREE.Group();
+    fg.position.set(tip.x, tip.y, tip.z);
+    const fo = new THREE.Mesh(flameOuterGeo, flameOuterMat);
+    fo.position.z = -0.28;
+    const fi = new THREE.Mesh(flameInnerGeo, flameInnerMat);
+    fi.position.z = -0.18;
+    fg.add(fo, fi);
+    fg.visible = false;
+    chassisGroup.add(fg);
+    flameGroups.push(fg);
+  }
+
+  let baseRoughness = bodyMat.roughness;
+  let baseClearcoatRough = bodyMat.clearcoatRoughness;
+  let lastWet = -1;
+
+  const setWetness = (wet01: number) => {
+    const w = THREE.MathUtils.clamp(wet01, 0, 1);
+    if (Math.abs(w - lastWet) < 0.04) return;
+    lastWet = w;
+    if (w > 0.08) {
+      if (!bodyMat.bumpMap) {
+        bodyMat.bumpMap = sharedFX.rainDropletBump;
+        bodyMat.needsUpdate = true;
+      }
+      if (!glassMat.bumpMap) {
+        glassMat.bumpMap = sharedFX.rainDropletBump;
+        glassMat.needsUpdate = true;
+      }
+      bodyMat.bumpScale = 0.018 * w;
+      bodyMat.roughness = THREE.MathUtils.lerp(baseRoughness, 0.05, w);
+      bodyMat.clearcoatRoughness = THREE.MathUtils.lerp(baseClearcoatRough, 0.02, w);
+      bodyMat.envMapIntensity = 1.45 + 0.55 * w;
+      glassMat.bumpScale = 0.024 * w;
+      glassMat.envMapIntensity = 1.75 + 0.55 * w;
+    } else {
+      bodyMat.bumpScale = 0;
+      bodyMat.roughness = baseRoughness;
+      bodyMat.clearcoatRoughness = baseClearcoatRough;
+      bodyMat.envMapIntensity = 1.45;
+      glassMat.bumpScale = 0;
+      glassMat.envMapIntensity = 1.75;
+    }
+  };
+
+  const setLightFX = (opts: {
+    headOn: boolean;
+    brakeOn: boolean;
+    blinkSide: -1 | 0 | 1;
+    blinkOn: boolean;
+    showCones: boolean;
+    intensity: number;
+  }) => {
+    const hlAlpha = opts.headOn ? Math.min(0.88, 0.42 + opts.intensity * 0.45) : 0;
+    hlGlowMat.opacity = hlAlpha;
+    for (const s of hlSprites) s.visible = hlAlpha > 0.04;
+
+    const tlAlpha = opts.brakeOn ? 0.85 : opts.headOn ? 0.34 : 0;
+    tlGlowMat.opacity = tlAlpha;
+    for (const s of tlSprites) s.visible = tlAlpha > 0.04;
+
+    const showBeam = opts.headOn && opts.showCones && opts.intensity > 0.1;
+    beamMat.uniforms.uColor.value.copy(headlightMat.emissive);
+    beamMat.uniforms.uIntensity.value = showBeam ? Math.min(0.24, opts.intensity * 0.18) : 0;
+    for (const c of beamCones) c.visible = showBeam;
+
+    blinkLeftMat.emissiveIntensity = opts.blinkSide === -1 && opts.blinkOn ? 3.2 : 0.06;
+    blinkRightMat.emissiveIntensity = opts.blinkSide === 1 && opts.blinkOn ? 3.2 : 0.06;
+  };
 
   const setPaintColor = (hex: number) => {
     baseColor.setHex(hex);
@@ -1105,18 +1545,25 @@ export function buildVehicleModel(
   const applyCustom = (custom: Partial<VehicleCustomConfig>) => {
     if (custom.color !== undefined) setPaintColor(custom.color);
     if (custom.finish === 'matte') {
+      baseRoughness = 0.78;
+      baseClearcoatRough = 0.45;
       bodyMat.roughness = 0.78;
       bodyMat.metalness = 0.12;
       bodyMat.clearcoat = 0.08;
     } else if (custom.finish === 'metallic') {
-      bodyMat.roughness = 0.2;
-      bodyMat.metalness = 0.74;
-      bodyMat.clearcoat = 0.94;
+      baseRoughness = 0.18;
+      baseClearcoatRough = 0.06;
+      bodyMat.roughness = 0.18;
+      bodyMat.metalness = 0.78;
+      bodyMat.clearcoat = 0.96;
     } else if (custom.finish === 'gloss') {
-      bodyMat.roughness = 0.1;
-      bodyMat.metalness = 0.28;
+      baseRoughness = 0.09;
+      baseClearcoatRough = 0.04;
+      bodyMat.roughness = 0.09;
+      bodyMat.metalness = 0.3;
       bodyMat.clearcoat = 1.0;
     }
+    lastWet = -1;
     if (custom.rimColor !== undefined) rimMat.color.setHex(custom.rimColor);
     if (custom.windowTint !== undefined) glassMat.opacity = THREE.MathUtils.clamp(custom.windowTint, 0.25, 0.88);
     if (custom.seatColor !== undefined) seatMat.color.setHex(custom.seatColor);
@@ -1147,10 +1594,58 @@ export function buildVehicleModel(
     reverseLightMat.emissiveIntensity = on ? 2.2 : 0.06;
   };
 
+  const setExhaustFlame = (intensity0to1: number, timeSec: number) => {
+    const f = THREE.MathUtils.clamp(intensity0to1, 0, 1);
+    const show = f > 0.03 && flameGroups.length > 0;
+    if (!show) {
+      for (const fg of flameGroups) fg.visible = false;
+      flameOuterMat.opacity = 0;
+      flameInnerMat.opacity = 0;
+      return;
+    }
+    const flicker = 0.8 + 0.35 * Math.sin(timeSec * 62) * Math.cos(timeSec * 41);
+    flameOuterMat.opacity = Math.min(0.92, f * 0.88 * flicker);
+    flameInnerMat.opacity = Math.min(0.95, f * 0.95);
+    const lenScale = (0.6 + f * 1.15) * flicker;
+    for (const fg of flameGroups) {
+      fg.visible = true;
+      fg.scale.set(0.85 + f * 0.35, 0.85 + f * 0.35, lenScale);
+    }
+  };
+
+  const setWipers = (phase01: number, active: boolean) => {
+    if (wiperPivots.length === 0) return;
+    const targetAng = active ? Math.sin(phase01 * Math.PI * 2) * 0.65 + 0.55 : 0.08;
+    for (const wp of wiperPivots) {
+      wp.rotation.z = targetAng;
+    }
+  };
+
+  const setAmbientStrip = (intensity0to1: number, hexColor?: number) => {
+    if (hexColor !== undefined) {
+      ambientStripMat.color.setHex(hexColor);
+      ambientStripMat.emissive.setHex(hexColor);
+    }
+    ambientStripMat.emissiveIntensity = THREE.MathUtils.clamp(intensity0to1, 0, 1.8);
+  };
+
+  const updateDashboardMeters = (
+    kmh: number,
+    rpm01: number,
+    gear: string,
+    fuel01: number,
+    absActive: boolean,
+    engineOn: boolean
+  ) => {
+    if (liveDash) liveDash.update(kmh, rpm01, gear, fuel01, absActive, engineOn);
+  };
+
   return {
     group,
     chassisGroup,
     wheels,
+    wheelPivots,
+    wheelBaseY,
     frontWheelPivots,
     steeringWheel,
     pedalBrake,
@@ -1177,13 +1672,46 @@ export function buildVehicleModel(
     isTruck,
     setPaintColor,
     setDirtLevel,
+    setWetness,
+    setLightFX,
     setDoorsOpen,
     setCabinLight,
     setReverseLight,
+    setExhaustFlame,
+    setWipers,
+    setAmbientStrip,
+    updateDashboardMeters,
     applyCustom,
     dispose: () => {
       plateTex.dispose();
       disposables.forEach((d) => d.dispose());
     },
   };
+}
+
+/**
+ * Optional helper ready for when the user uploads a custom `public/models/car.glb`.
+ * Never called automatically on startup so the game emits zero 404 requests.
+ */
+export async function inspectCustomCarGlb(url = './models/car.glb'): Promise<{
+  found: boolean;
+  parts: string[];
+  error?: string;
+}> {
+  try {
+    const head = await fetch(url, { method: 'HEAD' });
+    if (!head.ok) {
+      return { found: false, parts: [], error: `No GLB found at ${url} (HTTP ${head.status})` };
+    }
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const loader = new GLTFLoader();
+    const gltf = await loader.loadAsync(url);
+    const parts: string[] = [];
+    gltf.scene.traverse((obj) => {
+      if (obj.name) parts.push(`${obj.type}: ${obj.name}`);
+    });
+    return { found: true, parts };
+  } catch (err) {
+    return { found: false, parts: [], error: err instanceof Error ? err.message : String(err) };
+  }
 }

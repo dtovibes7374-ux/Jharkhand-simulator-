@@ -21,6 +21,7 @@ export const SHOWROOM_CATEGORIES: { id: VehicleCategory | 'all'; label: string }
   { id: 'sports', label: 'Sports Car' },
   { id: 'supercar', label: 'Supercar' },
   { id: 'vintage', label: 'Vintage / Jeep' },
+  { id: 'commercial', label: 'Tractor / Bus / Auto' },
   { id: 'truck', label: 'Indian Trucks' },
 ];
 
@@ -60,7 +61,13 @@ export const VEHICLE_CATALOG: Record<VehicleType, VehicleMeta> = {
   bus: {
     type: 'bus', name: 'City Bus', hindiName: 'मेदिनीनगर बस', brand: 'Betla Transit',
     maxSpeed: 17, accel: 6.2, brake: 11, turnSpeed: 1.25, fuelCapacity: 160, fuelBurn: 0.95,
-    color: 0x0369a1, accentColor: 0xf59e0b, price: 0, category: 'commercial', isTruck: true, defaultHorn: 'truck_air',
+    color: 0xf1f5f9, accentColor: 0x0284c7, price: 0, category: 'commercial', isTruck: true, defaultHorn: 'truck_air',
+  },
+  tractor: {
+    type: 'tractor', name: 'Kisan Field Tractor', hindiName: 'किसान ट्रैक्टर (4WD)', brand: 'Palamu Agri',
+    maxSpeed: 11.5, accel: 8.6, brake: 13.5, turnSpeed: 1.65, fuelCapacity: 120, fuelBurn: 0.62,
+    color: 0x1d4ed8, accentColor: 0xe5e7eb, price: 0, category: 'commercial', showroom: true, isTruck: false, defaultHorn: 'vintage',
+    mass: 2.1, grip: 1.08, bodyRoll: 0.9, suspensionTravel: 0.08,
   },
 
   // Hatchbacks

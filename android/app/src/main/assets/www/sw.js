@@ -87,7 +87,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "b0f92dde3099f475bbb9aacdca7da30f"
   }, {
     "url": "index.html",
-    "revision": "3fb742d50e380953f6d3d23574e59768"
+    "revision": "23f74365746612907c1a92b994e9355f"
   }, {
     "url": "icon.svg",
     "revision": "63b2baf241892d8327834779061a3640"
@@ -107,10 +107,10 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/workbox-window.prod.es5-XocebZZQ.js",
     "revision": null
   }, {
-    "url": "assets/index-V44AdczV.js",
+    "url": "assets/index-noZ5uomP.js",
     "revision": null
   }, {
-    "url": "assets/index-D0goeR-I.css",
+    "url": "assets/index-C9cOwJWc.css",
     "revision": null
   }, {
     "url": "assets/aistudio/unnamed_2d88b803.webp",
@@ -186,6 +186,33 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_20261230_151046_Instagram_16defa5c.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230-185025_1ae30f9f.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230-185018_17ebdbc8.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230-185016_d1564c5c.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230-185000_f72e83db.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230-184957_10055a92.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230-184952_9fe57e27.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230-184940_330bb3e2.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230-184933_2c051ec0.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230-184930_01b6e537.png",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_20261229_210540_Gallery_7cf1841e.jpg",

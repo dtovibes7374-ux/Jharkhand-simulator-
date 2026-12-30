@@ -273,100 +273,8 @@ export function buildJharkhandWorld(
     target.add(bg);
   };
 
-  // Reusable Realistic Multi-Stream 3D Waterfall Builder (Ref #12!)
-  const buildDramaticWaterfall = (
-    target: THREE.Group,
-    wx: number,
-    wz: number,
-    cliffW: number,
-    cliffH: number,
-    streams: number,
-    poolRadius: number,
-    poolHex: number,
-    title: string,
-    sub: string,
-    id: string
-  ) => {
-    const baseY = physics.groundHeightAt(wx, wz);
-    const wg = new THREE.Group();
-    wg.position.set(wx, baseY, wz);
-
-    // Jagged stratified rocky cliff face
-    const cliff = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(cliffW, cliffH, 16)), darkRockMat);
-    cliff.position.set(0, cliffH * 0.48, -18);
-    cliff.castShadow = true;
-    wg.add(cliff);
-    physics.addBox(`wf_cliff_${id}`, wx, wz - 18, cliffW, 16, cliffH);
-
-    for (let b = 0; b < 10; b++) {
-      const boulder = new THREE.Mesh(
-        trackGeo(new THREE.DodecahedronGeometry(4.2 + (b % 3) * 1.8, 0)),
-        b % 2 === 0 ? rockMat : darkRockMat
-      );
-      boulder.position.set(-cliffW * 0.46 + (b / 9) * cliffW * 0.92, 2.2 + (b % 3) * 3.5, -8 + (b % 2) * 4);
-      boulder.scale.set(1.25, 0.85, 1.05);
-      wg.add(boulder);
-    }
-
-    // Multiple staggered flowing white water curtains
-    for (let s = 0; s < streams; s++) {
-      const sx = ((s + 0.5) / streams - 0.5) * cliffW * 0.72;
-      const sh = cliffH * (0.86 + (s % 2) * 0.1);
-      const sw = (cliffW * 0.65) / streams;
-      const wfTex = textures.waterMap.clone();
-      wfTex.needsUpdate = true;
-      wfTex.wrapS = THREE.RepeatWrapping;
-      wfTex.wrapT = THREE.RepeatWrapping;
-      wfTex.repeat.set(1.4, 3.6);
-      disposables.push(wfTex);
-      const wfMat = trackMat(
-        new THREE.MeshStandardMaterial({
-          map: wfTex,
-          color: 0xf0f9ff,
-          emissive: 0x38bdf8,
-          emissiveIntensity: 0.34,
-          transparent: true,
-          opacity: 0.88,
-          roughness: 0.14,
-          side: THREE.DoubleSide,
-        })
-      );
-      waterfallSheets.push(wfMat);
-      const sheet = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(sw, sh)), wfMat);
-      sheet.position.set(sx, sh * 0.48, -9.2 + (s % 2) * 1.2);
-      sheet.rotation.x = 0.22;
-      wg.add(sheet);
-    }
-
-    // Plunge pool
-    const pool = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(poolRadius, 32)), makeWaterMat(poolHex));
-    pool.rotation.x = -Math.PI / 2;
-    pool.position.set(0, 0.25, 3);
-    wg.add(pool);
-
-    // Rising water mist & splash puff cloud
-    const mg = new THREE.Group();
-    const mistMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xebf8ff, transparent: true, opacity: 0.28, depthWrite: false }));
-    for (let m = 0; m < 12; m++) {
-      const puff = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(2.4 + (m % 3) * 1.1, 8, 8)), mistMat);
-      puff.position.set((m - 5.5) * (cliffW * 0.065), 1.4 + (m % 4) * 1.1, -3 + (m % 3) * 2.2);
-      mg.add(puff);
-    }
-    wg.add(mg);
-    mistGroups.push(mg);
-
-    // Safe wooden viewing deck & signboard
-    const deck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(16, 0.5, 6)), woodMat);
-    deck.position.set(0, 1.2, poolRadius + 4);
-    wg.add(deck);
-    const sTex = createSignboardTexture(title, sub, '#0c4a6e', '#e0f2fe', '#38bdf8', maxAnisotropy);
-    disposables.push(sTex);
-    const sign = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.8, 1.8, 0.22)), trackMat(new THREE.MeshStandardMaterial({ map: sTex, roughness: 0.45 })));
-    sign.position.set(0, 3.6, poolRadius + 6.5);
-    wg.add(sign);
-
-    target.add(wg);
-  };
+  // Lodh, Hundru, Jonha, and Dassam Falls are built via the shared UltraWaterfallSystem
+  // (prevents duplicate cliffs, plunge pools, colliders, and signboards).
 
   // Multi-Species Instanced Forest Ecosystem (Sal/Teak, Palash flame-of-forest, Banyan, Bamboo, Shrubs, Fallen Logs!)
   const salTrunks: THREE.Matrix4[] = [];
@@ -448,7 +356,7 @@ export function buildJharkhandWorld(
   {
     const c = makeChunk('lodh', LODH_FALLS_ZONE.x, LODH_FALLS_ZONE.z, 540);
     addElevationMesh(c, LODH_FALLS_ZONE.x, LODH_FALLS_ZONE.z, 220, 220, 26, 26);
-    buildDramaticWaterfall(c, LODH_FALLS_ZONE.x, LODH_FALLS_ZONE.z, 38, 42, 4, 22, 0x1e6b65, 'LODH FALLS', 'लोध जलप्रपात · लातेहार', 'lodh');
+    // Lodh Falls rendered by UltraWaterfallSystem
     for (let i = 0; i < 40; i++) {
       const a = i * 2.3999;
       const r = 34 + Math.sqrt(i) * 12;
@@ -646,10 +554,7 @@ export function buildJharkhandWorld(
       c.add(ng);
     }
 
-    // E. 3 UNIQUE RANCHI WATERFALLS (Hundru, Jonha, Dassam — Ref #12!)
-    buildDramaticWaterfall(c, HUNDRU_FALLS_ZONE.x, HUNDRU_FALLS_ZONE.z, 44, 38, 4, 24, 0x1a6f75, 'HUNDRU FALLS', 'हुंडरू जलप्रपात · राँची', 'hundru');
-    buildDramaticWaterfall(c, JONHA_FALLS_ZONE.x, JONHA_FALLS_ZONE.z, 34, 26, 3, 19, 0x207a6d, 'JONHA FALLS', 'जोन्हा जलप्रपात · राँची', 'jonha');
-    buildDramaticWaterfall(c, DASSAM_FALLS_ZONE.x, DASSAM_FALLS_ZONE.z, 48, 30, 5, 22, 0x186c70, 'DASSAM FALLS', 'दशम जलप्रपात · राँची', 'dassam');
+    // E. 3 UNIQUE RANCHI WATERFALLS (Hundru, Jonha, Dassam) rendered by UltraWaterfallSystem
 
     for (let i = 0; i < 85; i++) {
       const a = i * 2.3999;

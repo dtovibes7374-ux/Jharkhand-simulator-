@@ -1,6 +1,7 @@
 import { CarFront, Cloud, CloudRain, Moon, Navigation, Pause, ShoppingBag, Star, Sun, Trophy } from 'lucide-react';
 import { gameActions, getLevelTitle, liveTelemetry, useGameStore, xpNeededForLevel } from '../GameState';
 import { MiniMap } from './MiniMap';
+import { DrivingAtmosphereOverlay } from './DrivingAtmosphereOverlay';
 
 function formatClock(hour: number): string {
   const h = Math.floor(hour) % 24;
@@ -52,6 +53,8 @@ export function GameHUD() {
   const xpPct = Math.min(100, Math.round((xp / xpMax) * 100));
 
   return (
+    <>
+    <DrivingAtmosphereOverlay />
     <div className="fixed inset-x-0 top-0 z-20 p-2 sm:p-3 flex items-start justify-between gap-2 pointer-events-none">
       {/* TOP LEFT: Player Name, Level & XP Bar, Health, Money */}
       {ui.hudStats ? (
@@ -271,5 +274,6 @@ export function GameHUD() {
         </div>
       )}
     </div>
+    </>
   );
 }

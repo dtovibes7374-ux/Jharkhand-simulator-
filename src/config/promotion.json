@@ -1,0 +1,14 @@
+{
+  "promotion": {
+    "enabled": true,
+    "youtube": "https://youtube.com/@abhishagaming75",
+    "instagram_abhisa": "https://instagram.com/[abhishagaming75_username]",
+    "instagram_dto": "https://instagram.com/[dto_vibes_username]",
+    "popup_interval_minutes": 5,
+    "show_during_driving": false,
+    "show_after_mission": true,
+    "show_in_menu": true,
+    "require_follow": false,
+    "reward_for_follow": false
+  }
+}

@@ -37,6 +37,11 @@ import {
 import { LANDMARKS } from '../city/CityData';
 import { STORE_CATALOG } from '../city/StoreCatalog';
 import { VEHICLE_CATALOG } from '../vehicles/VehicleCatalog';
+import {
+  getActivePromoLinks,
+  getValidYouTubeChannelUrl,
+  pauseGameForExternalLink,
+} from '../promotion/PromotionConfig';
 
 type PhoneApp =
   | 'home'
@@ -448,29 +453,50 @@ export const SmartphoneModal: React.FC = () => {
             </div>
           )}
 
-          {app === 'youtube' && (
+          {app === 'youtube' && (() => {
+            const channelUrl = getValidYouTubeChannelUrl();
+            const igLinks = getActivePromoLinks().filter((l) => l.kind === 'instagram');
+            return (
             <div className="space-y-2.5">
-              {/* Official Abhisha Gaming Real Channel Card */}
-              <div className="rounded-xl border border-red-500/40 bg-gradient-to-br from-red-950/60 to-zinc-900 p-3 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-[9px] font-black uppercase tracking-wider text-red-300">Official Creator</div>
-                    <div className="text-sm font-black text-white">ABHISHA GAMING</div>
+              {/* Official Abhisha Gaming Real Channel Card (driven by promotion.json) */}
+              {(channelUrl || igLinks.length > 0) && (
+                <div className="rounded-xl border border-red-500/40 bg-gradient-to-br from-red-950/60 to-zinc-900 p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-[9px] font-black uppercase tracking-wider text-amber-300">प्रचार · Official Creator</div>
+                      <div className="text-sm font-black text-white">ABHISHA GAMING</div>
+                    </div>
+                    <Youtube className="h-6 w-6 text-red-500" />
                   </div>
-                  <Youtube className="h-6 w-6 text-red-500" />
+                  <p className="text-[10px] text-zinc-300">
+                    Click karne par link bahar app/browser me khulega aur game pause ho jayega. Follow optional hai.
+                  </p>
+                  {channelUrl && (
+                    <a
+                      href={channelUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => pauseGameForExternalLink()}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-red-600 py-1.5 text-[11px] font-black text-white hover:bg-red-500"
+                    >
+                      <Youtube className="h-3.5 w-3.5" />
+                      मेरा चैनल <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                  {igLinks.map((ig) => (
+                    <a
+                      key={ig.id}
+                      href={ig.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => pauseGameForExternalLink()}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-pink-600 py-1.5 text-[11px] font-black text-white hover:bg-pink-500"
+                    >
+                      Follow · {ig.handle} <ExternalLink className="h-3 w-3" />
+                    </a>
+                  ))}
                 </div>
-                <p className="text-[10px] text-zinc-300">
-                  Opens real YouTube search in your browser. In-game creator stats below are simulated locally.
-                </p>
-                <a
-                  href="https://www.youtube.com/results?search_query=Abhisha+Gaming"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-red-600 py-1.5 text-[11px] font-black text-white hover:bg-red-500"
-                >
-                  Open Real YouTube <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
+              )}
 
               {/* Player In-Game Channel */}
               <div className="rounded-xl border border-white/10 bg-zinc-900 p-2.5 space-y-2">
@@ -548,25 +574,32 @@ export const SmartphoneModal: React.FC = () => {
                 </div>
               ))}
             </div>
-          )}
+            );
+          })()}
 
-          {app === 'instagram' && (
+          {app === 'instagram' && (() => {
+            const igLinks = getActivePromoLinks().filter((l) => l.kind === 'instagram');
+            return (
             <div className="space-y-2.5">
-              {/* Real DTO Vibes link card */}
-              <div className="rounded-xl border border-pink-500/35 bg-gradient-to-br from-purple-950/60 via-zinc-900 to-amber-950/40 p-3 flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-black text-white">@dto_vibes</div>
-                  <div className="text-[10px] text-zinc-300">Official external Instagram</div>
+              {/* External Instagram cards driven strictly by promotion.json (hidden if placeholder) */}
+              {igLinks.map((ig) => (
+                <div key={ig.id} className="rounded-xl border border-pink-500/35 bg-gradient-to-br from-purple-950/60 via-zinc-900 to-amber-950/40 p-3 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[9px] font-black uppercase tracking-wider text-amber-300">प्रचार</div>
+                    <div className="text-xs font-black text-white">{ig.handle}</div>
+                    <div className="text-[10px] text-zinc-300">Official external Instagram</div>
+                  </div>
+                  <a
+                    href={ig.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => pauseGameForExternalLink()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-pink-500 to-amber-500 px-2.5 py-1.5 text-[10px] font-black text-white"
+                  >
+                    Follow <ExternalLink className="h-3 w-3" />
+                  </a>
                 </div>
-                <a
-                  href="https://instagram.com/dto_vibes"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-pink-500 to-amber-500 px-2.5 py-1.5 text-[10px] font-black text-white"
-                >
-                  Open <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
+              ))}
 
               {/* Player In-Game Instagram Profile */}
               <div className="rounded-xl border border-white/10 bg-zinc-900 p-2.5 space-y-2">
@@ -646,7 +679,8 @@ export const SmartphoneModal: React.FC = () => {
                 </div>
               ))}
             </div>
-          )}
+            );
+          })()}
 
           {app === 'wallet' && (
             <div className="space-y-2.5">

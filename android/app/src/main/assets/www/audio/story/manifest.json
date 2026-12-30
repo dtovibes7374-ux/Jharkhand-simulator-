@@ -1,3 +1,32 @@
 {
-  "files": []
+  "files": [],
+  "musicTracks": [
+    "music/mood_thriller.mp3",
+    "music/mood_station.mp3",
+    "music/mood_mine.mp3",
+    "music/mood_race.mp3",
+    "music/mood_forest.mp3",
+    "music/mood_finale.mp3"
+  ],
+  "missingVoiceFiles": [
+    "intro/01_netarhat_narrator.mp3",
+    "intro/02_ranchi_establishing.mp3",
+    "railway/ranchi_arrival_pa.mp3",
+    "intro/04_arjun_return.mp3",
+    "intro/05_veer_coal.mp3",
+    "intro/06_meera_radio.mp3",
+    "ep1/01_daltonganj_pa.mp3",
+    "ep1/02_chotu_warn.mp3",
+    "ep2/01_veer_offer.mp3",
+    "ep2/02_meera_call.mp3",
+    "ep3/01_barkakana_pa.mp3",
+    "ep3/02_arjun_chase.mp3",
+    "ep4/01_race_intro.mp3",
+    "ep5/01_dalma_cover.mp3",
+    "ep6/01_finale_narrator.mp3",
+    "ep6/02_finale_arjun.mp3",
+    "ep6/ending_syndicate.mp3",
+    "ep6/ending_law.mp3"
+  ],
+  "note": "Six original offline cinematic background music tracks are packaged in public/audio/story/music/. Spoken Hindi MP3 files require external Hindi TTS or studio voice recording because no Hindi speech synthesizer is installed in the build container. Until MP3s are placed under public/audio/story/ and added to 'files', the game uses enhanced character-distinct hi-IN Web Speech synthesis with music ducking and procedural SFX."
 }
