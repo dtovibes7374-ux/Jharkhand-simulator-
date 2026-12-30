@@ -639,6 +639,39 @@ export class AudioManager {
   private storyAudioManifest: Set<string> | null = null;
   private storyAudioManifestPromise: Promise<Set<string>> | null = null;
   private storyAudioSeq = 0;
+  private voiceStateTimer: ReturnType<typeof setTimeout> | null = null;
+  private voiceStateListener: ((state: { active: boolean; role: string; provider: string }) => void) | null = null;
+
+  public setVoiceStateListener(
+    listener: ((state: { active: boolean; role: string; provider: string }) => void) | null
+  ) {
+    this.voiceStateListener = listener;
+  }
+
+  private emitVoiceState(active: boolean, role: string, provider: string) {
+    if (this.voiceStateTimer !== null) {
+      globalThis.clearTimeout(this.voiceStateTimer);
+      this.voiceStateTimer = null;
+    }
+    this.voiceStateListener?.({ active, role, provider });
+  }
+
+  public getVoiceProviderInfo(): VoiceProviderInfo {
+    const hasSpeech = typeof window !== 'undefined' && 'speechSynthesis' in window;
+    const hiVoiceAvailable =
+      hasSpeech &&
+      window.speechSynthesis.getVoices().some((v) => v.lang.toLowerCase().includes('hi'));
+    return {
+      active: hasSpeech ? 'web_speech_hi' : 'none',
+      externalConfigured: false,
+      hiVoiceAvailable,
+      label: hasSpeech
+        ? hiVoiceAvailable
+          ? 'Hindi Web Speech (hi-IN) · External ElevenLabs/Cloud TTS not configured'
+          : 'Web Speech Fallback (no hi-IN voice installed on device) · External TTS not configured'
+        : 'Speech synthesis unavailable on this browser · Subtitles active',
+    };
+  }
 
   private loadStoryAudioManifest(): Promise<Set<string>> {
     if (this.storyAudioManifest) {
@@ -662,7 +695,18 @@ export class AudioManager {
     return this.storyAudioManifestPromise;
   }
 
-  public speakStoryLine(text: string, pitch = 0.95, rate = 0.95, assetKey?: string) {
+  public speakCharacterDialogue(role: VoiceCharacterRole, text: string, assetKey?: string) {
+    const profile = VOICE_PROFILES[role] || VOICE_PROFILES.narrator;
+    this.speakStoryLine(text, profile.pitch, profile.rate, assetKey, role);
+  }
+
+  public speakStoryLine(
+    text: string,
+    pitch = 0.95,
+    rate = 0.95,
+    assetKey?: string,
+    role: string = 'narrator'
+  ) {
     if (this.mixer.muted || this.mixer.voice <= 0.02) return;
     const seq = ++this.storyAudioSeq;
     try {
@@ -677,7 +721,14 @@ export class AudioManager {
 
     const fallbackSpeak = () => {
       if (seq !== this.storyAudioSeq) return;
-      if (!('speechSynthesis' in window)) return;
+      if (!('speechSynthesis' in window)) {
+        // Brief subtitle cadence even when speech synthesis is unsupported
+        this.emitVoiceState(true, role, 'subtitles_only');
+        this.voiceStateTimer = globalThis.setTimeout(() => {
+          if (seq === this.storyAudioSeq) this.emitVoiceState(false, role, 'subtitles_only');
+        }, Math.min(4200, Math.max(1200, text.length * 60)));
+        return;
+      }
       try {
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = 'hi-IN';
@@ -687,9 +738,19 @@ export class AudioManager {
         const voices = window.speechSynthesis.getVoices();
         const hiVoice = voices.find((v) => v.lang.toLowerCase().includes('hi'));
         if (hiVoice) utter.voice = hiVoice;
+        const done = () => {
+          if (seq === this.storyAudioSeq) this.emitVoiceState(false, role, 'web_speech_hi');
+        };
+        utter.onstart = () => {
+          if (seq === this.storyAudioSeq) this.emitVoiceState(true, role, 'web_speech_hi');
+        };
+        utter.onend = done;
+        utter.onerror = done;
+        this.emitVoiceState(true, role, 'web_speech_hi');
+        this.voiceStateTimer = globalThis.setTimeout(done, Math.min(9000, Math.max(2000, text.length * 95)));
         window.speechSynthesis.speak(utter);
       } catch {
-        // ignore
+        this.emitVoiceState(false, role, 'web_speech_hi');
       }
     };
 
@@ -704,6 +765,12 @@ export class AudioManager {
       if (files.has(assetKey)) {
         const el = new Audio(`./audio/story/${assetKey}`);
         el.volume = Math.min(1, this.mixer.master * this.mixer.voice);
+        el.onplay = () => {
+          if (seq === this.storyAudioSeq) this.emitVoiceState(true, role, 'recorded_mp3');
+        };
+        el.onended = () => {
+          if (seq === this.storyAudioSeq) this.emitVoiceState(false, role, 'recorded_mp3');
+        };
         el.onerror = fallbackSpeak;
         el.play().catch(fallbackSpeak);
         this.activeAudioEl = el;
@@ -724,27 +791,15 @@ export class AudioManager {
     } catch {
       // ignore
     }
+    this.emitVoiceState(false, 'narrator', 'web_speech_hi');
   }
 
-  public speakHindi(text: string) {
-    if (this.mixer.muted || this.mixer.voice <= 0.02 || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'hi-IN';
-      utter.rate = 0.96;
-      utter.pitch = 1.0;
-      utter.volume = Math.min(1, this.mixer.master * this.mixer.voice);
-      const voices = window.speechSynthesis.getVoices();
-      const hiVoice = voices.find((v) => v.lang.toLowerCase().includes('hi'));
-      if (hiVoice) utter.voice = hiVoice;
-      window.speechSynthesis.speak(utter);
-    } catch {
-      // Speech synthesis not supported
-    }
+  public speakHindi(text: string, role: VoiceCharacterRole = 'male_npc') {
+    this.speakCharacterDialogue(role, text);
   }
 
   public dispose() {
+    this.stopStoryAudio();
     try {
       this.engineOsc?.stop();
       this.engineSubOsc?.stop();
@@ -756,3 +811,83 @@ export class AudioManager {
     this.initialized = false;
   }
 }
+
+export type VoiceCharacterRole =
+  | 'hero'
+  | 'male_npc'
+  | 'female_npc'
+  | 'shopkeeper'
+  | 'police'
+  | 'narrator'
+  | 'villager'
+  | 'announcer';
+
+export interface VoiceProviderInfo {
+  active: 'web_speech_hi' | 'recorded_mp3' | 'none';
+  externalConfigured: boolean;
+  hiVoiceAvailable: boolean;
+  label: string;
+}
+
+export const VOICE_PROFILES: Record<
+  VoiceCharacterRole,
+  { label: string; hindiLabel: string; pitch: number; rate: number; sampleHindi: string }
+> = {
+  hero: {
+    label: 'Hero',
+    hindiLabel: 'नायक (आरव)',
+    pitch: 0.94,
+    rate: 0.96,
+    sampleHindi: 'मेदिनीनगर की हर सड़क अपनी कहानी कहती है, चलो निकलते हैं।',
+  },
+  male_npc: {
+    label: 'Male Citizen',
+    hindiLabel: 'नागरिक',
+    pitch: 1.02,
+    rate: 0.98,
+    sampleHindi: 'नमस्ते भाई! पलामू का मौसम आज बड़ा सुहाना है।',
+  },
+  female_npc: {
+    label: 'Female NPC',
+    hindiLabel: 'महिला पात्र',
+    pitch: 1.24,
+    rate: 0.95,
+    sampleHindi: 'स्वागत है! शान्ति निकेतन सोसायटी का पार्क उधर दाईं तरफ है।',
+  },
+  shopkeeper: {
+    label: 'Shopkeeper',
+    hindiLabel: 'दुकानदार',
+    pitch: 0.88,
+    rate: 1.0,
+    sampleHindi: 'आइए सावी स्टोर में आपका स्वागत है, बताइए क्या सेवा करें?',
+  },
+  police: {
+    label: 'Police Officer',
+    hindiLabel: 'पुलिस अधिकारी',
+    pitch: 0.82,
+    rate: 0.92,
+    sampleHindi: 'सावधान रहें, सीट बेल्ट लगाइए और सड़क नियमों का पालन कीजिए।',
+  },
+  narrator: {
+    label: 'Story Narrator',
+    hindiLabel: 'कथावाचक',
+    pitch: 0.78,
+    rate: 0.88,
+    sampleHindi: 'झारखंड की मिट्टी, जंगल और कोयले की नगरी में आपका स्वागत है।',
+  },
+  villager: {
+    label: 'Villager',
+    hindiLabel: 'ग्रामीण',
+    pitch: 0.97,
+    rate: 0.9,
+    sampleHindi: 'बेतला और नेतरहाट की वादियाँ सुबह की धुंध में चमकती हैं।',
+  },
+  announcer: {
+    label: 'Station PA',
+    hindiLabel: 'रेलवे उद्घोषक',
+    pitch: 1.18,
+    rate: 0.88,
+    sampleHindi: 'यात्रीगण कृपया ध्यान दें, डाल्टनगंज लोकल प्लेटफॉर्म एक पर आ रही है।',
+  },
+};
+

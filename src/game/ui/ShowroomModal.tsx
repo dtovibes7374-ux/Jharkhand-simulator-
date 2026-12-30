@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Car, Eye, Gauge, Lock, ShoppingBag, Truck, X } from 'lucide-react';
-import { gameActions, useGameStore, type VehicleCategory, type VehicleType } from '../GameState';
+import { Building2, Car, Droplets, Eye, Gauge, Lock, ShoppingBag, Truck, Wrench, X } from 'lucide-react';
+import {
+  gameActions,
+  STARTER_OWNED_VEHICLES,
+  useGameStore,
+  type VehicleCategory,
+  type VehicleType,
+} from '../GameState';
 import {
   SHOWROOM_CATEGORIES,
   SHOWROOM_COLORS,
@@ -15,8 +21,13 @@ export function ShowroomModal() {
   const money = useGameStore((s) => s.money);
   const level = useGameStore((s) => s.level);
   const ownedVehicles = useGameStore((s) => s.ownedVehicles);
+  const showroomBusiness = useGameStore((s) => s.showroomBusiness);
+  const buyShowroomBusiness = useGameStore((s) => s.buyShowroomBusiness);
+  const upgradeShowroomBusiness = useGameStore((s) => s.upgradeShowroomBusiness);
+  const claimShowroomCommission = useGameStore((s) => s.claimShowroomCommission);
   const setOverlay = useGameStore((s) => s.setOverlay);
 
+  const [tab, setTab] = useState<'catalog' | 'business'>('catalog');
   const [category, setCategory] = useState<VehicleCategory | 'all'>('all');
   const [selectedType, setSelectedType] = useState<VehicleType>(SHOWROOM_VEHICLES[0]?.type || 'hatchback');
   const [selectedColor, setSelectedColor] = useState<number>(SHOWROOM_VEHICLES[0]?.color || 0xf1f5f9);
@@ -32,6 +43,8 @@ export function ShowroomModal() {
 
   const meta = VEHICLE_CATALOG[selectedType];
   const isOwned = ownedVehicles.includes(selectedType);
+  const isSellable = isOwned && !STARTER_OWNED_VEHICLES.includes(selectedType);
+  const sellRefund = Math.round(meta.price * 0.7);
   const lockedByLevel = Boolean(meta.unlockLevel && level < meta.unlockLevel && !isOwned);
 
   const canvasHostRef = useRef<HTMLDivElement>(null);
@@ -166,7 +179,24 @@ export function ShowroomModal() {
               <p className="text-[10px] text-zinc-400">Cars, Luxury SUVs, Vintage Classics &amp; 9 Indian Commercial Trucks</p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <div className="hidden sm:flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setTab('catalog')}
+                className={`rounded-md px-3 py-1 ${tab === 'catalog' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-300'}`}
+              >
+                Catalog
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('business')}
+                className={`rounded-md px-3 py-1 flex items-center gap-1 ${tab === 'business' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-300'}`}
+              >
+                <Building2 className="h-3.5 w-3.5" />
+                Business
+              </button>
+            </div>
             <div className="rounded-md bg-emerald-950/80 px-2.5 py-1 text-xs font-extrabold text-emerald-300 border border-emerald-700/60">
               ₹{money.toLocaleString('en-IN')}
             </div>
@@ -176,28 +206,163 @@ export function ShowroomModal() {
           </div>
         </div>
 
-        {/* Category filter bar */}
-        <div className="flex gap-1.5 overflow-x-auto border-b border-zinc-800 bg-zinc-950/60 px-3 py-2">
-          {SHOWROOM_CATEGORIES.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => {
-                setCategory(c.id);
-                const list = c.id === 'all' ? SHOWROOM_VEHICLES : SHOWROOM_VEHICLES.filter((v) => v.category === c.id);
-                if (list[0]) handleSelectVehicle(list[0].type);
-              }}
-              className={`shrink-0 rounded-md px-2.5 py-1 text-[11px] font-bold uppercase ${
-                category === c.id ? 'bg-amber-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
-              }`}
-            >
-              {c.label}
-            </button>
-          ))}
+        {/* Mobile tab toggle */}
+        <div className="flex sm:hidden gap-1.5 border-b border-zinc-800 bg-zinc-950 px-3 py-1.5">
+          <button
+            type="button"
+            onClick={() => setTab('catalog')}
+            className={`flex-1 rounded-md py-1 text-[11px] font-bold ${tab === 'catalog' ? 'bg-amber-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300'}`}
+          >
+            Catalog
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('business')}
+            className={`flex-1 rounded-md py-1 text-[11px] font-bold ${tab === 'business' ? 'bg-amber-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300'}`}
+          >
+            Showroom Business
+          </button>
         </div>
 
-        {/* Body */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-12">
+        {/* Category filter bar */}
+        {tab === 'catalog' && (
+          <div className="flex gap-1.5 overflow-x-auto border-b border-zinc-800 bg-zinc-950/60 px-3 py-2">
+            {SHOWROOM_CATEGORIES.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  setCategory(c.id);
+                  const list = c.id === 'all' ? SHOWROOM_VEHICLES : SHOWROOM_VEHICLES.filter((v) => v.category === c.id);
+                  if (list[0]) handleSelectVehicle(list[0].type);
+                }}
+                className={`shrink-0 rounded-md px-2.5 py-1 text-[11px] font-bold uppercase ${
+                  category === c.id ? 'bg-amber-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Business panel overlay above kept-alive turntable */}
+        {tab === 'business' && (
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            <div className="rounded-xl border border-amber-500/35 bg-gradient-to-br from-amber-950/40 via-zinc-900 to-zinc-950 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-[10px] font-black uppercase tracking-widest text-amber-400">
+                    DTO Vibes Motors · East Avenue Dealership
+                  </div>
+                  <h3 className="text-lg font-black text-white">
+                    {showroomBusiness.owned
+                      ? `Co-Owner · Showroom Level ${showroomBusiness.level}`
+                      : 'Own the DTO Vibes Showroom Business'}
+                  </h3>
+                  <p className="text-xs text-zinc-300">
+                    {showroomBusiness.owned
+                      ? `Display Bays: ${showroomBusiness.displayBays} · Total Earned: ₹${showroomBusiness.totalEarned.toLocaleString('en-IN')}`
+                      : 'Buy partnership to unlock daily dealership commission and expand display bays.'}
+                  </p>
+                </div>
+                {!showroomBusiness.owned ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (buyShowroomBusiness()) gameActions.playCash?.();
+                    }}
+                    className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-black uppercase text-zinc-950 hover:bg-amber-400"
+                  >
+                    Buy Dealership · ₹1,20,000
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (claimShowroomCommission()) gameActions.playCash?.();
+                      }}
+                      className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-black uppercase text-zinc-950 hover:bg-emerald-400"
+                    >
+                      Claim Daily ₹
+                      {showroomBusiness.level === 3
+                        ? '28,000'
+                        : showroomBusiness.level === 2
+                        ? '15,000'
+                        : '8,000'}
+                    </button>
+                    {showroomBusiness.level < 3 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (upgradeShowroomBusiness()) gameActions.playCash?.();
+                        }}
+                        className="rounded-lg border border-amber-400/50 bg-amber-500/20 px-4 py-2 text-xs font-black uppercase text-amber-200 hover:bg-amber-500/30"
+                      >
+                        Upgrade Lv.{showroomBusiness.level + 1} · ₹
+                        {showroomBusiness.level === 1 ? '75,000' : '1,40,000'}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-2">
+                <div className="flex items-center gap-2 text-sm font-black text-sky-300">
+                  <Droplets className="h-4 w-4" />
+                  Showroom Car Wash Bay
+                </div>
+                <p className="text-xs text-zinc-400">Restore shine and clean road dust on your current vehicle.</p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => gameActions.washVehicle?.('basic', 300)}
+                    className="flex-1 rounded-lg bg-sky-600 py-2 text-xs font-bold text-white hover:bg-sky-500"
+                  >
+                    Quick Wash · ₹300
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => gameActions.washVehicle?.('premium', 800)}
+                    className="flex-1 rounded-lg border border-sky-500/50 bg-sky-950 py-2 text-xs font-bold text-sky-200 hover:bg-sky-900"
+                  >
+                    Premium Detail · ₹800
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-2">
+                <div className="flex items-center gap-2 text-sm font-black text-amber-300">
+                  <Wrench className="h-4 w-4" />
+                  Express Service Bay
+                </div>
+                <p className="text-xs text-zinc-400">Full maintenance: engine, tyres, oil, and bodywork tune-up.</p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => gameActions.serviceVehicle?.('maintenance', 1200)}
+                    className="flex-1 rounded-lg bg-amber-500 py-2 text-xs font-black text-zinc-950 hover:bg-amber-400"
+                  >
+                    Full Service · ₹1,200
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => gameActions.serviceVehicle?.('fuel', 500)}
+                    className="flex-1 rounded-lg border border-amber-500/50 bg-amber-950 py-2 text-xs font-bold text-amber-200 hover:bg-amber-900"
+                  >
+                    Refuel Tank · ₹500
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Body (kept mounted when switching tabs so WebGL turntable doesn't reload) */}
+        <div className={`min-h-0 flex-1 grid-cols-1 md:grid-cols-12 ${tab === 'catalog' ? 'grid' : 'hidden'}`}>
           {/* Vehicle list */}
           <div className="flex max-h-40 flex-row gap-1.5 overflow-x-auto border-b border-zinc-800 p-2 md:col-span-4 md:max-h-none md:flex-col md:overflow-y-auto md:border-b-0 md:border-r">
             {filtered.map((v) => {
@@ -302,13 +467,24 @@ export function ShowroomModal() {
                   Test Drive
                 </button>
                 {isOwned ? (
-                  <button
-                    type="button"
-                    onClick={() => gameActions.spawnVehicle?.(selectedType, selectedColor)}
-                    className="rounded-lg bg-emerald-500 px-5 py-2 text-xs font-extrabold uppercase text-zinc-950 hover:bg-emerald-400"
-                  >
-                    Drive Owned Vehicle
-                  </button>
+                  <>
+                    {isSellable && (
+                      <button
+                        type="button"
+                        onClick={() => gameActions.sellVehicle?.(selectedType)}
+                        className="rounded-lg border border-rose-500/60 bg-rose-950/70 px-4 py-2 text-xs font-extrabold uppercase text-rose-200 hover:bg-rose-900"
+                      >
+                        Sell · ₹{sellRefund.toLocaleString('en-IN')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => gameActions.spawnVehicle?.(selectedType, selectedColor)}
+                      className="rounded-lg bg-emerald-500 px-5 py-2 text-xs font-extrabold uppercase text-zinc-950 hover:bg-emerald-400"
+                    >
+                      Drive Owned Vehicle
+                    </button>
+                  </>
                 ) : lockedByLevel ? (
                   <div className="flex items-center gap-1.5 rounded-lg bg-zinc-800 px-4 py-2 text-xs font-bold text-zinc-400">
                     <Lock className="h-3.5 w-3.5" />

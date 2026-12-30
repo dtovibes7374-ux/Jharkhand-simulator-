@@ -157,6 +157,11 @@ export const LANDMARKS: LandmarkDef[] = [
   { id: 'netarhat_temple', name: 'Netarhat Hilltop Temple', hindiName: 'नेतरहाट पहाड़ी मंदिर', x: 262, z: 442, radius: 28, color: '#f97316', category: 'temple', district: 'palamu' },
   { id: 'doordarshan_tower', name: 'Doordarshan TV Tower', hindiName: 'दूरदर्शन केंद्र, डाल्टनगंज', x: 146, z: -92, radius: 22, color: '#f43f5e', category: 'viewpoint', district: 'palamu' },
   { id: 'heritage_statue', name: 'Gandhi Statue (Heritage Sq.)', hindiName: 'गांधी प्रतिमा · हेरिटेज स्क्वायर', x: -35, z: 35, radius: 16, color: '#facc15', category: 'chowk', district: 'palamu' },
+  { id: 'savi_chowk', name: 'Savi Chowk', hindiName: 'सावी चौक · पलामू', x: -70, z: 162, radius: 18, color: '#f59e0b', category: 'chowk', district: 'palamu' },
+  { id: 'savi_store', name: 'Savi Store', hindiName: 'सावी जनरल स्टोर', x: -54, z: 149, radius: 14, color: '#10b981', category: 'market', district: 'palamu' },
+  { id: 'shanti_society', name: 'Shanti Niketan Society', hindiName: 'शांति निकेतन सोसाइटी', x: 70, z: 206, radius: 42, color: '#34d399', category: 'residential', district: 'palamu' },
+  { id: 'shanti_mandir', name: 'Shanti Mandir (Temple)', hindiName: 'शांति मंदिर · मेदिनीनगर', x: 126, z: 194, radius: 18, color: '#f97316', category: 'temple', district: 'palamu' },
+  { id: 'masjid_e_noor', name: 'Masjid-e-Noor (Mosque)', hindiName: 'मस्जिद-ए-नूर · मेदिनीनगर', x: 126, z: 222, radius: 18, color: '#22c55e', category: 'temple', district: 'palamu' },
   { id: 'ranchi_exp', name: 'NH-39 Corridor to Ranchi', hindiName: 'राँची राजमार्ग (NH-39)', x: 445, z: 215, radius: 28, color: '#38bdf8', category: 'gateway', district: 'ramgarh' },
 
   // ===== ALL-JHARKHAND TOURISM DESTINATIONS (REAL DISTRICTS) =====

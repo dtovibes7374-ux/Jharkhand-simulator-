@@ -6,6 +6,7 @@ import {
   Pencil,
   Plus,
   ShieldAlert,
+  Trash2,
   User,
   X,
 } from 'lucide-react';
@@ -163,6 +164,7 @@ export function LoginProfileModal() {
   const selectProfile = useGameStore((s) => s.selectProfile);
   const createProfile = useGameStore((s) => s.createProfile);
   const updateActiveProfile = useGameStore((s) => s.updateActiveProfile);
+  const deleteProfile = useGameStore((s) => s.deleteProfile);
   const setScreen = useGameStore((s) => s.setScreen);
   const setLoadingPct = useGameStore((s) => s.setLoadingPct);
 
@@ -170,9 +172,9 @@ export function LoginProfileModal() {
   const active = profiles.find((p) => p.id === activeProfileId) || profiles[0];
   const [name, setName] = useState(active?.name || '');
   const [houseName, setHouseName] = useState(active?.houseName || '');
-  const [societyName, setSocietyName] = useState(active?.societyName || 'PALAMU RESIDENCY');
-  const [avatarId, setAvatarId] = useState(active?.avatarId ?? 0);
-  const [preset, setPreset] = useState<PlayerProfileMeta['characterPreset']>(active?.characterPreset ?? 'urban');
+  const [societyName, setSocietyName] = useState(active?.societyName || 'SHANTI NIKETAN SOCIETY');
+  const [avatarId, setAvatarId] = useState(active?.avatarId ?? 1);
+  const [preset, setPreset] = useState<PlayerProfileMeta['characterPreset']>(active?.characterPreset ?? 'casual');
 
   const openEdit = (p: PlayerProfileMeta) => {
     selectProfile(p.id);
@@ -247,7 +249,7 @@ export function LoginProfileModal() {
             </h2>
             <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
               <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
-              Profiles and progress save locally on this device (offline storage).
+              Separate offline saves per account. Normal players start fresh (owner account stays isolated).
             </div>
           </div>
           {mode !== 'select' && (
@@ -289,7 +291,18 @@ export function LoginProfileModal() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="truncate text-sm font-extrabold text-white">{p.name}</span>
-                          {selected && <Check className="h-4 w-4 shrink-0 text-amber-400" />}
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${
+                                p.role === 'owner'
+                                  ? 'bg-amber-500/25 text-amber-300 border border-amber-400/40'
+                                  : 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
+                              }`}
+                            >
+                              {p.role === 'owner' ? 'OWNER · DTO' : 'PLAYER'}
+                            </span>
+                            {selected && <Check className="h-4 w-4 shrink-0 text-amber-400" />}
+                          </div>
                         </div>
                         <div className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-emerald-300">
                           <Home className="h-3 w-3 shrink-0" />
@@ -322,6 +335,20 @@ export function LoginProfileModal() {
                         <Pencil className="h-3 w-3" />
                         Edit
                       </button>
+                      {p.role !== 'owner' && profiles.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteProfile(p.id);
+                          }}
+                          title="Delete player profile"
+                          aria-label={`Delete ${p.name}`}
+                          className="flex items-center justify-center rounded-md border border-red-900/60 bg-red-950/60 px-2 py-1.5 text-xs text-red-300 hover:bg-red-900/70"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -381,9 +408,27 @@ export function LoginProfileModal() {
                 value={societyName}
                 onChange={(e) => setSocietyName(e.target.value)}
                 maxLength={28}
-                placeholder="e.g. PALAMU RESIDENCY"
+                placeholder="e.g. SHANTI NIKETAN SOCIETY"
                 className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-400"
               />
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {['SHANTI NIKETAN SOCIETY', 'PALAMU RESIDENCY', 'MEDININAGAR CITY', 'SAVI CHOWK ENCLAVE'].map(
+                  (soc) => (
+                    <button
+                      key={soc}
+                      type="button"
+                      onClick={() => setSocietyName(soc)}
+                      className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${
+                        societyName.toUpperCase() === soc
+                          ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                          : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {soc}
+                    </button>
+                  )
+                )}
+              </div>
             </label>
             <div>
               <span className="mb-1 block text-xs font-semibold text-zinc-300">Avatar Badge</span>

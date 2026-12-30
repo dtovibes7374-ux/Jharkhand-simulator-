@@ -1382,9 +1382,13 @@ export function buildPalamuNetarhatWorld(
     const gateYellowMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xdfb13b, roughness: 0.72 }));
     const gateCreamMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xeed9b0, roughness: 0.78 }));
 
-    // Twin flared triple-column towers (Ref #8!)
+    // Twin flared triple-column towers (Ref #8!) with deep slope-anchored plinths
     for (const side of [-1, 1]) {
       const tx = side * 8.2;
+      const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.2, 3.6, 3.6)), fortStoneMat);
+      plinth.position.set(tx, -0.9, 0);
+      plinth.receiveShadow = true;
+      ng.add(plinth);
       const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.8, 1.4, 3.2)), terracottaMat);
       base.position.set(tx, 0.7, 0);
       base.castShadow = true;
@@ -1465,16 +1469,24 @@ export function buildPalamuNetarhatWorld(
     }
 
     // Blue welcome roadside signboard (Ref #8: स्वागतम् - ये वादियाँ आपका स्वागत करती हैं)
+    // Placed clearly off the road shoulder and flush to the local terrain height
+    const blueSignX = 11.4;
+    const blueSignZ = -4.5;
+    const blueBaseY = physics.groundHeightAt(nx + blueSignX, nz + blueSignZ) - ny;
     const blueSignTex = createSignboardTexture('स्वागतम्', 'ये वादियाँ आपका स्वागत करती हैं', '#1d4ed8', '#ffffff', '#facc15', maxAnisotropy);
     disposables.push(blueSignTex);
     const blueSign = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(2.6, 2.0, 0.14)),
+      trackGeo(new THREE.BoxGeometry(2.8, 2.0, 0.14)),
       trackMat(new THREE.MeshStandardMaterial({ map: blueSignTex, roughness: 0.45 }))
     );
-    blueSign.position.set(5.4, 2.8, -3.5);
+    blueSign.position.set(blueSignX, blueBaseY + 2.9, blueSignZ);
+    blueSign.castShadow = true;
     ng.add(blueSign);
-    const bluePost = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 3.2, 6)), darkMetalMat);
-    bluePost.position.set(5.4, 1.6, -3.5);
+    const bluePlinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.9, 0.5, 0.9)), concreteMat);
+    bluePlinth.position.set(blueSignX, blueBaseY + 0.15, blueSignZ);
+    ng.add(bluePlinth);
+    const bluePost = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.09, 0.1, 3.3, 6)), darkMetalMat);
+    bluePost.position.set(blueSignX, blueBaseY + 1.55, blueSignZ);
     ng.add(bluePost);
 
     group.add(ng);

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { CheckCircle2, Clapperboard, Film, Lock, Play, RotateCcw, SkipForward, Volume2, X } from 'lucide-react';
+import { CheckCircle2, Clapperboard, Film, Lock, Mic, Play, RotateCcw, SkipForward, Volume2, X } from 'lucide-react';
 import { gameActions, useGameStore } from '../GameState';
 import { STORY_AUDIO_ASSET_MANIFEST, STORY_EPISODES } from '../story/StoryCatalog';
+import { VOICE_PROFILES, type VoiceCharacterRole } from '../audio/AudioManager';
 
 /**
  * Full-screen cinematic letterbox Web Series cutscene player.
@@ -10,6 +11,7 @@ import { STORY_AUDIO_ASSET_MANIFEST, STORY_EPISODES } from '../story/StoryCatalo
  */
 export function CutsceneOverlay() {
   const cutscene = useGameStore((s) => s.cutscene);
+  const voiceSpeaking = useGameStore((s) => s.voiceSpeaking);
   if (!cutscene || !cutscene.active) return null;
 
   const hasChoices = cutscene.choices.length > 0;
@@ -97,7 +99,17 @@ export function CutsceneOverlay() {
             >
               {cutscene.speaker}
             </span>
-            <Volume2 className="w-3.5 h-3.5 text-amber-300" />
+            <Volume2 className={`w-3.5 h-3.5 ${voiceSpeaking.active ? 'text-emerald-400' : 'text-amber-300'}`} />
+            {voiceSpeaking.active && (
+              <span className="inline-flex items-end gap-0.5 h-3" aria-label="Voice active">
+                <span className="w-0.5 h-2 rounded-full bg-emerald-400" />
+                <span className="w-0.5 h-3 rounded-full bg-amber-300" />
+                <span className="w-0.5 h-1.5 rounded-full bg-emerald-400" />
+                <span className="ml-1 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                  {voiceSpeaking.provider === 'recorded_mp3' ? 'Studio MP3' : 'Hindi Voice'}
+                </span>
+              </span>
+            )}
           </div>
           <p className="font-hindi text-base sm:text-xl font-bold text-white leading-snug">
             “{cutscene.hindi}”
@@ -179,12 +191,50 @@ export function StoryEpisodesModal() {
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
           {showManifest ? (
             <div className="space-y-3">
-              <div className="rounded-xl border border-amber-400/30 bg-amber-950/30 p-3 text-xs text-amber-100">
-                Voice files are optional. Right now every episode plays real Hindi voice acting via tuned
-                <strong> Web Speech API (hi-IN)</strong> plus procedural railway chimes, train horns, radio squelch,
-                and trailer booms. To swap in studio actor recordings later, drop MP3 files into{' '}
-                <code className="font-mono text-amber-300">public/audio/story/</code> matching these keys:
+              <div className="rounded-xl border border-amber-400/35 bg-amber-950/35 p-3.5 text-xs text-amber-100 space-y-1.5">
+                <div className="flex items-center gap-1.5 font-black uppercase tracking-wider text-amber-300">
+                  <Mic className="w-3.5 h-3.5" />
+                  Voice Engine Status
+                </div>
+                <p>
+                  {gameActions.getVoiceProviderLabel?.() ??
+                    'Hindi Web Speech (hi-IN) · External ElevenLabs/Cloud TTS not configured'}
+                </p>
+                <p className="text-[11px] text-amber-200/80">
+                  For security, no external TTS API keys are shipped in this client app. Optional studio MP3s placed in{' '}
+                  <code className="font-mono text-amber-300">public/audio/story/</code> and listed in{' '}
+                  <code className="font-mono text-amber-300">manifest.json</code> play automatically instead of Web Speech.
+                </p>
               </div>
+
+              <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-300 mb-2">
+                  Character Hindi Voice Tester (Tap to preview distinct pitch & cadence)
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(Object.keys(VOICE_PROFILES) as VoiceCharacterRole[]).map((role) => {
+                    const prof = VOICE_PROFILES[role];
+                    return (
+                      <button
+                        key={role}
+                        type="button"
+                        onClick={() => {
+                          gameActions.unlockAudio?.();
+                          gameActions.speakCharacterDialogue?.(role, prof.sampleHindi);
+                        }}
+                        className="rounded-lg border border-white/15 bg-slate-900/90 hover:border-amber-400/60 hover:bg-slate-800 px-2.5 py-2 text-left transition"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[11px] font-bold text-white">{prof.label}</span>
+                          <Volume2 className="w-3 h-3 text-amber-400 shrink-0" />
+                        </div>
+                        <div className="font-hindi text-[10px] text-amber-200 truncate">{prof.hindiLabel}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 gap-1.5">
                 {STORY_AUDIO_ASSET_MANIFEST.requiredAssets.map((a) => (
                   <div

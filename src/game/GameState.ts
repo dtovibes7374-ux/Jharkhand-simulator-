@@ -369,11 +369,82 @@ export interface PlayerProfileMeta {
   id: string;
   name: string;
   playerType: string;
+  role?: 'owner' | 'player';
   houseName: string;
   societyName: string;
   avatarId: number;
   characterPreset: 'urban' | 'royal' | 'rider' | 'casual';
   createdAt: number;
+}
+
+export interface ShowroomBusinessState {
+  owned: boolean;
+  level: number; // 1..3
+  displayBays: number;
+  totalEarned: number;
+  lastClaimDay: number;
+}
+
+export interface WalletLedgerItem {
+  id: string;
+  amount: number;
+  kind: 'credit' | 'debit';
+  reason: string;
+  at: number;
+}
+
+export interface PhoneMessage {
+  id: string;
+  sender: string;
+  role: 'hero' | 'male_npc' | 'female_npc' | 'shopkeeper' | 'police' | 'narrator' | 'villager';
+  text: string;
+  hindi: string;
+  at: number;
+  read: boolean;
+}
+
+export interface YouTubeVideoItem {
+  id: string;
+  title: string;
+  mediaId: string;
+  kind: 'photo' | 'video';
+  dataUrl: string;
+  views: number;
+  likes: number;
+  uploadedAt: number;
+}
+
+export interface YouTubeChannelState {
+  created: boolean;
+  name: string;
+  handle: string;
+  subscribers: number;
+  videos: YouTubeVideoItem[];
+}
+
+export interface InstagramPostItem {
+  id: string;
+  caption: string;
+  mediaId: string;
+  kind: 'photo' | 'video';
+  dataUrl: string;
+  likes: number;
+  likedByMe?: boolean;
+  comments: string[];
+  createdAt: number;
+}
+
+export interface InstagramProfileState {
+  username: string;
+  displayName: string;
+  followers: number;
+  posts: InstagramPostItem[];
+}
+
+export interface VoiceSpeakingState {
+  active: boolean;
+  role: string;
+  provider: string;
 }
 
 export type DistrictId = 'palamu' | 'chatra';
@@ -450,6 +521,11 @@ export interface SavedGameData {
   album?: MediaItem[];
   shoppingBag?: ShoppingBagState;
   achievements?: string[];
+  showroomBusiness?: ShowroomBusinessState;
+  walletLedger?: WalletLedgerItem[];
+  phoneMessages?: PhoneMessage[];
+  youtubeChannel?: YouTubeChannelState;
+  instagramProfile?: InstagramProfileState;
   timeOfDay: number;
   weather: WeatherMode;
   cameraMode: CameraMode;
@@ -461,25 +537,89 @@ const ACTIVE_PROFILE_KEY = 'jharkhand_life_active_profile_v3';
 const saveKeyFor = (profileId: string) => `jharkhand_life_save_${profileId}`;
 const LEGACY_SAVE_KEY = 'jharkhand_life_save_v1';
 
+export const DEFAULT_SHOWROOM_BUSINESS: ShowroomBusinessState = {
+  owned: false,
+  level: 1,
+  displayBays: 3,
+  totalEarned: 0,
+  lastClaimDay: 0,
+};
+
+export function createSeedMessages(): PhoneMessage[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'msg_dto_1',
+      sender: 'DTO Vibes Showroom',
+      role: 'shopkeeper',
+      text: 'Welcome to Medininagar! Visit East Avenue for cars, trucks, wash, service, or dealership partnership.',
+      hindi: 'मेदिनीनगर में स्वागत है! ईस्ट एवेन्यू पर कार, ट्रक, वॉश और शोरूम पार्टनरशिप के लिए आइए।',
+      at: now - 3600_000,
+      read: false,
+    },
+    {
+      id: 'msg_society_1',
+      sender: 'Shanti Niketan Society',
+      role: 'female_npc',
+      text: 'Aniket, Priya, Rahman, Suraj and neighbors welcome you to the central park near Savi Chowk!',
+      hindi: 'अनिकेत, प्रिया, रहमान, सूरज और सभी पड़ोसी शान्ति निकेतन सोसायटी में आपका स्वागत करते हैं!',
+      at: now - 1800_000,
+      read: false,
+    },
+    {
+      id: 'msg_police_1',
+      sender: 'Inspector Meera',
+      role: 'police',
+      text: 'Drive safely on NH-39 and check Palamu Fort & Betla National Park checkpoints.',
+      hindi: 'NH-39 पर सावधानी से गाड़ी चलाएँ। पलामू किला और बेतला रूट सुरक्षित रखें।',
+      at: now - 600_000,
+      read: true,
+    },
+  ];
+}
+
+export function createDefaultYouTube(playerName = 'PLAYER 1'): YouTubeChannelState {
+  const clean = playerName.trim() || 'PLAYER 1';
+  return {
+    created: false,
+    name: `${clean} Vlogs`,
+    handle: `@${clean.toLowerCase().replace(/[^a-z0-9]/g, '') || 'player1'}`,
+    subscribers: 120,
+    videos: [],
+  };
+}
+
+export function createDefaultInstagram(playerName = 'PLAYER 1'): InstagramProfileState {
+  const clean = playerName.trim() || 'PLAYER 1';
+  return {
+    username: clean.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'jharkhand_player',
+    displayName: clean,
+    followers: 84,
+    posts: [],
+  };
+}
+
 export const DEFAULT_PROFILES: PlayerProfileMeta[] = [
+  {
+    id: 'player_1',
+    name: 'PLAYER 1',
+    playerType: 'Explorer',
+    role: 'player',
+    houseName: 'MY HOME',
+    societyName: 'SHANTI NIKETAN SOCIETY',
+    avatarId: 1,
+    characterPreset: 'casual',
+    createdAt: 1,
+  },
   {
     id: 'abhisha_gaming',
     name: 'ABHISHA GAMING',
-    playerType: 'Gaming Player',
+    playerType: 'Owner Account',
+    role: 'owner',
     houseName: 'ABHISHA GAMING HOUSE',
     societyName: 'PALAMU RESIDENCY',
     avatarId: 0,
     characterPreset: 'urban',
-    createdAt: 1,
-  },
-  {
-    id: 'player_2',
-    name: 'PLAYER 2',
-    playerType: 'Explorer',
-    houseName: 'PLAYER 2 HOUSE',
-    societyName: 'MEDININAGAR CITY',
-    avatarId: 1,
-    characterPreset: 'casual',
     createdAt: 2,
   },
 ];
@@ -626,7 +766,7 @@ function loadActiveProfileId(profiles: PlayerProfileMeta[]): string {
   } catch {
     // ignore
   }
-  return profiles[0]?.id || 'abhisha_gaming';
+  return profiles.find((p) => p.role !== 'owner')?.id || profiles[0]?.id || 'player_1';
 }
 
 export interface GameActionsRef {
@@ -666,7 +806,10 @@ export interface GameActionsRef {
   playCash?: () => void;
   playDoor?: (isGate?: boolean) => void;
   unlockAudio?: () => void;
-  speakHindi?: (text: string) => void;
+  speakHindi?: (text: string, role?: PhoneMessage['role']) => void;
+  speakCharacterDialogue?: (role: PhoneMessage['role'] | 'announcer', text: string, assetKey?: string) => void;
+  getVoiceProviderLabel?: () => string;
+  sellVehicle?: (type: VehicleType) => boolean;
   restoreSave?: (saved: SavedGameData) => void;
   // Mega Update 4.0 actions
   captureGamePhoto?: (source: 'camera' | 'drone', facing?: 'rear' | 'selfie') => MediaItem | null;
@@ -919,6 +1062,29 @@ function safeLoadSave(profile: PlayerProfileMeta): SavedGameData | null {
       achievements: Array.isArray(parsed.achievements)
         ? parsed.achievements.filter((x) => typeof x === 'string')
         : [],
+      showroomBusiness:
+        parsed.showroomBusiness && typeof parsed.showroomBusiness === 'object'
+          ? {
+              owned: Boolean(parsed.showroomBusiness.owned),
+              level: Math.max(1, Math.min(3, Math.floor(parsed.showroomBusiness.level || 1))),
+              displayBays: Math.max(3, Math.floor(parsed.showroomBusiness.displayBays || 3)),
+              totalEarned: Math.max(0, Math.round(parsed.showroomBusiness.totalEarned || 0)),
+              lastClaimDay: Math.max(0, Math.floor(parsed.showroomBusiness.lastClaimDay || 0)),
+            }
+          : { ...DEFAULT_SHOWROOM_BUSINESS },
+      walletLedger: Array.isArray(parsed.walletLedger) ? parsed.walletLedger.slice(-40) : [],
+      phoneMessages:
+        Array.isArray(parsed.phoneMessages) && parsed.phoneMessages.length > 0
+          ? parsed.phoneMessages.slice(0, 30)
+          : createSeedMessages(),
+      youtubeChannel:
+        parsed.youtubeChannel && typeof parsed.youtubeChannel === 'object'
+          ? parsed.youtubeChannel
+          : createDefaultYouTube(profile.name),
+      instagramProfile:
+        parsed.instagramProfile && typeof parsed.instagramProfile === 'object'
+          ? parsed.instagramProfile
+          : createDefaultInstagram(profile.name),
       timeOfDay: typeof parsed.timeOfDay === 'number' ? ((parsed.timeOfDay % 24) + 24) % 24 : 9.5,
       weather:
         parsed.weather === 'cloudy' ||
@@ -1025,6 +1191,12 @@ interface GameStoreState {
   activeTaxi: ActiveTaxiBooking | null;
   doorsOpen: boolean;
   cabinLightOn: boolean;
+  showroomBusiness: ShowroomBusinessState;
+  walletLedger: WalletLedgerItem[];
+  phoneMessages: PhoneMessage[];
+  youtubeChannel: YouTubeChannelState;
+  instagramProfile: InstagramProfileState;
+  voiceSpeaking: VoiceSpeakingState;
   notifications: HudNotification[];
   levelUpEvent: LevelUpEvent | null;
   settings: GameSettings;
@@ -1035,6 +1207,19 @@ interface GameStoreState {
   selectProfile: (profileId: string) => SavedGameData | null;
   createProfile: (input: Omit<PlayerProfileMeta, 'id' | 'createdAt'>) => PlayerProfileMeta;
   updateActiveProfile: (partial: Partial<Pick<PlayerProfileMeta, 'name' | 'houseName' | 'societyName' | 'avatarId' | 'characterPreset'>>) => void;
+  deleteProfile: (profileId: string) => void;
+  buyShowroomBusiness: () => boolean;
+  upgradeShowroomBusiness: () => boolean;
+  claimShowroomCommission: () => boolean;
+  sellVehicle: (type: VehicleType, refund: number, name?: string) => boolean;
+  markMessagesRead: () => void;
+  pushPhoneMessage: (msg: Omit<PhoneMessage, 'id' | 'at' | 'read'>) => void;
+  createYouTubeChannel: (name: string, handle: string) => void;
+  uploadYouTubeVideo: (title: string, media: Pick<MediaItem, 'id' | 'kind' | 'dataUrl'>) => void;
+  updateInstagramProfile: (username: string, displayName: string) => void;
+  publishInstagramPost: (caption: string, media: Pick<MediaItem, 'id' | 'kind' | 'dataUrl'>) => void;
+  likeInstagramPost: (postId: string) => void;
+  setVoiceSpeaking: (partial: Partial<VoiceSpeakingState>) => void;
 
   // Core Actions
   setScreen: (s: ScreenMode) => void;
@@ -1296,6 +1481,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   activeTaxi: null,
   doorsOpen: false,
   cabinLightOn: false,
+  showroomBusiness: { ...DEFAULT_SHOWROOM_BUSINESS },
+  walletLedger: [],
+  phoneMessages: createSeedMessages(),
+  youtubeChannel: createDefaultYouTube(initialProfile.name),
+  instagramProfile: createDefaultInstagram(initialProfile.name),
+  voiceSpeaking: { active: false, role: 'narrator', provider: 'web_speech_hi' },
   notifications: [],
   levelUpEvent: null,
   settings: { ...DEFAULT_SETTINGS },
@@ -1341,6 +1532,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         album: saved.album ?? [],
         shoppingBag: saved.shoppingBag ?? { carrying: false, storeName: '', color: '#f59e0b', storedInVehicleId: null },
         achievements: saved.achievements ?? [],
+        showroomBusiness: saved.showroomBusiness ?? { ...DEFAULT_SHOWROOM_BUSINESS },
+        walletLedger: saved.walletLedger ?? [],
+        phoneMessages: saved.phoneMessages?.length ? saved.phoneMessages : createSeedMessages(),
+        youtubeChannel: saved.youtubeChannel ?? createDefaultYouTube(saved.playerName),
+        instagramProfile: saved.instagramProfile ?? createDefaultInstagram(saved.playerName),
         timeOfDay: saved.timeOfDay,
         weather: saved.weather,
         cameraMode: saved.cameraMode,
@@ -1391,6 +1587,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       album: [],
       shoppingBag: { carrying: false, storeName: '', color: '#f59e0b', storedInVehicleId: null },
       achievements: [],
+      showroomBusiness: { ...DEFAULT_SHOWROOM_BUSINESS },
+      walletLedger: [],
+      phoneMessages: createSeedMessages(),
+      youtubeChannel: createDefaultYouTube(profile.name),
+      instagramProfile: createDefaultInstagram(profile.name),
       activeTaxi: null,
       droneActive: false,
       phoneCameraActive: false,
@@ -1446,6 +1647,210 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       gameActions.refreshHouseSign?.(active.houseName, active.societyName);
     }
   },
+
+  deleteProfile: (profileId) => {
+    const s = get();
+    const target = s.profiles.find((p) => p.id === profileId);
+    if (!target || target.role === 'owner' || s.profiles.length <= 1) return;
+    const next = s.profiles.filter((p) => p.id !== profileId);
+    saveProfilesList(next);
+    try {
+      localStorage.removeItem(saveKeyFor(profileId));
+    } catch {
+      // ignore
+    }
+    set({ profiles: next });
+    if (s.activeProfileId === profileId && next[0]) {
+      get().selectProfile(next[0].id);
+    }
+  },
+
+  buyShowroomBusiness: () => {
+    const s = get();
+    if (s.showroomBusiness.owned) return false;
+    if (!s.spendMoney(120000, 'DTO Vibes Showroom Ownership')) return false;
+    set({
+      showroomBusiness: {
+        owned: true,
+        level: 1,
+        displayBays: 3,
+        totalEarned: 0,
+        lastClaimDay: 0,
+      },
+    });
+    get().addXp(450);
+    get().pushPhoneMessage({
+      sender: 'DTO Vibes Motors',
+      role: 'shopkeeper',
+      text: 'Congratulations! You are now a co-owner of DTO Vibes Showroom. Claim daily commissions from the Business tab.',
+      hindi: 'बधाई हो! अब आप DTO Vibes शोरूम के मालिक हैं। हर दिन कमीशन क्लेम करें।',
+    });
+    return true;
+  },
+
+  upgradeShowroomBusiness: () => {
+    const s = get();
+    if (!s.showroomBusiness.owned || s.showroomBusiness.level >= 3) return false;
+    const nextLvl = s.showroomBusiness.level + 1;
+    const cost = nextLvl === 2 ? 75000 : 140000;
+    if (!s.spendMoney(cost, `DTO Showroom Upgrade Lv.${nextLvl}`)) return false;
+    set({
+      showroomBusiness: {
+        ...s.showroomBusiness,
+        level: nextLvl,
+        displayBays: nextLvl === 2 ? 6 : 10,
+      },
+    });
+    get().addXp(300);
+    return true;
+  },
+
+  claimShowroomCommission: () => {
+    const s = get();
+    if (!s.showroomBusiness.owned) return false;
+    const today = Math.floor(Date.now() / 86_400_000);
+    if (s.showroomBusiness.lastClaimDay === today) {
+      get().pushNotification('Today’s showroom commission already collected.', 'info');
+      return false;
+    }
+    const payout = s.showroomBusiness.level === 3 ? 28000 : s.showroomBusiness.level === 2 ? 15000 : 8000;
+    s.addMoney(payout, `Showroom Commission (Lv.${s.showroomBusiness.level})`);
+    set((prev) => ({
+      showroomBusiness: {
+        ...prev.showroomBusiness,
+        lastClaimDay: today,
+        totalEarned: prev.showroomBusiness.totalEarned + payout,
+      },
+    }));
+    return true;
+  },
+
+  sellVehicle: (type, refund, name) => {
+    const s = get();
+    if (STARTER_OWNED_VEHICLES.includes(type) || !s.ownedVehicles.includes(type)) {
+      get().pushNotification('Starter fleet vehicles cannot be sold.', 'warning');
+      return false;
+    }
+    const nextVehicles = s.ownedVehicles.filter((v) => v !== type);
+    const nextCurrent = s.currentVehicleType === type ? 'hatchback' : s.currentVehicleType;
+    set({ ownedVehicles: nextVehicles, currentVehicleType: nextCurrent });
+    get().addMoney(Math.max(1000, Math.round(refund)), `Sold ${name || type}`);
+    return true;
+  },
+
+  markMessagesRead: () =>
+    set((s) => ({
+      phoneMessages: s.phoneMessages.map((m) => (m.read ? m : { ...m, read: true })),
+    })),
+
+  pushPhoneMessage: (msg) =>
+    set((s) => ({
+      phoneMessages: [
+        {
+          ...msg,
+          id: `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          at: Date.now(),
+          read: false,
+        },
+        ...s.phoneMessages,
+      ].slice(0, 30),
+    })),
+
+  createYouTubeChannel: (name, handle) =>
+    set((s) => ({
+      youtubeChannel: {
+        ...s.youtubeChannel,
+        created: true,
+        name: name.trim() || `${s.playerName} Vlogs`,
+        handle: handle.trim().startsWith('@')
+          ? handle.trim()
+          : `@${handle.trim().replace(/[^a-zA-Z0-9_]/g, '') || 'player'}`,
+      },
+    })),
+
+  uploadYouTubeVideo: (title, media) =>
+    set((s) => {
+      const views = 45 + Math.floor(Math.random() * 680);
+      const likes = Math.floor(views * (0.08 + Math.random() * 0.14));
+      const newSub = 4 + Math.floor(Math.random() * 28);
+      return {
+        youtubeChannel: {
+          ...s.youtubeChannel,
+          created: true,
+          subscribers: s.youtubeChannel.subscribers + newSub,
+          videos: [
+            {
+              id: `yt_${Date.now().toString(36)}`,
+              title: title.trim() || 'Jharkhand Life Vlog',
+              mediaId: media.id,
+              kind: media.kind,
+              dataUrl: media.dataUrl,
+              views,
+              likes,
+              uploadedAt: Date.now(),
+            },
+            ...s.youtubeChannel.videos,
+          ].slice(0, 12),
+        },
+      };
+    }),
+
+  updateInstagramProfile: (username, displayName) =>
+    set((s) => ({
+      instagramProfile: {
+        ...s.instagramProfile,
+        username: username.trim().replace(/^@/, '') || s.instagramProfile.username,
+        displayName: displayName.trim() || s.instagramProfile.displayName,
+      },
+    })),
+
+  publishInstagramPost: (caption, media) =>
+    set((s) => {
+      const likes = 18 + Math.floor(Math.random() * 140);
+      const followerGain = 2 + Math.floor(Math.random() * 16);
+      const sampleComments = [
+        'Wah bhai! Mast shot hai Palamu ka!',
+        'Super realistic look!',
+        'Next video Netarhat ka banao!',
+      ];
+      return {
+        instagramProfile: {
+          ...s.instagramProfile,
+          followers: s.instagramProfile.followers + followerGain,
+          posts: [
+            {
+              id: `ig_${Date.now().toString(36)}`,
+              caption: caption.trim() || 'Exploring Jharkhand Life!',
+              mediaId: media.id,
+              kind: media.kind,
+              dataUrl: media.dataUrl,
+              likes,
+              likedByMe: false,
+              comments: [sampleComments[Math.floor(Math.random() * sampleComments.length)]],
+              createdAt: Date.now(),
+            },
+            ...s.instagramProfile.posts,
+          ].slice(0, 12),
+        },
+      };
+    }),
+
+  likeInstagramPost: (postId) =>
+    set((s) => ({
+      instagramProfile: {
+        ...s.instagramProfile,
+        posts: s.instagramProfile.posts.map((p) => {
+          if (p.id !== postId) return p;
+          const liked = !p.likedByMe;
+          return { ...p, likedByMe: liked, likes: Math.max(0, p.likes + (liked ? 1 : -1)) };
+        }),
+      },
+    })),
+
+  setVoiceSpeaking: (partial) =>
+    set((s) => ({
+      voiceSpeaking: { ...s.voiceSpeaking, ...partial },
+    })),
 
   setScreen: (screen) => set({ screen }),
   setOverlay: (overlay) => set({ overlay }),
@@ -1531,9 +1936,17 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (cleanAmt <= 0 || !Number.isFinite(cleanAmt)) return false;
     const s = get();
     if (txKey && s.claimedTxKeys.includes(txKey)) return false;
+    const tx: WalletLedgerItem = {
+      id: `tx_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      amount: cleanAmt,
+      kind: 'credit',
+      reason: reason || 'Wallet Deposit',
+      at: Date.now(),
+    };
     set({
       money: s.money + cleanAmt,
       claimedTxKeys: txKey ? [...s.claimedTxKeys.slice(-299), txKey] : s.claimedTxKeys,
+      walletLedger: [tx, ...s.walletLedger].slice(0, 40),
     });
     if (reason) {
       get().pushNotification(`+₹${cleanAmt.toLocaleString('en-IN')} · ${reason}`, 'success');
@@ -1544,15 +1957,28 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   spendMoney: (amount, reason) => {
     const cleanAmt = Math.round(amount);
     if (cleanAmt < 0 || !Number.isFinite(cleanAmt)) return false;
-    const cur = get().money;
-    if (cur < cleanAmt) {
+    const s = get();
+    if (s.money < cleanAmt) {
       get().pushNotification(
         `Insufficient balance (₹${cleanAmt.toLocaleString('en-IN')} needed)`,
         'warning'
       );
       return false;
     }
-    set({ money: cur - cleanAmt });
+    const tx: WalletLedgerItem | null =
+      cleanAmt > 0
+        ? {
+            id: `tx_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+            amount: cleanAmt,
+            kind: 'debit',
+            reason: reason || 'Purchase',
+            at: Date.now(),
+          }
+        : null;
+    set({
+      money: s.money - cleanAmt,
+      walletLedger: tx ? [tx, ...s.walletLedger].slice(0, 40) : s.walletLedger,
+    });
     if (reason && cleanAmt > 0) {
       get().pushNotification(`−₹${cleanAmt.toLocaleString('en-IN')} · ${reason}`, 'info');
     }
@@ -1637,6 +2063,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       },
       claimedTxKeys: [...s.claimedTxKeys.slice(-299), txKey],
       money: s.money + Math.round(reward),
+      walletLedger: [
+        {
+          id: `tx_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          amount: Math.round(reward),
+          kind: 'credit' as const,
+          reason: `Job: ${title}`,
+          at: Date.now(),
+        },
+        ...s.walletLedger,
+      ].slice(0, 40),
       xp: res.xp,
       level: res.level,
       activeJob: null,
@@ -1672,6 +2108,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       completedMissions: completed,
       claimedTxKeys: [...s.claimedTxKeys.slice(-299), txKey],
       money: s.money + reward,
+      walletLedger: [
+        {
+          id: `tx_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          amount: Math.round(reward),
+          kind: 'credit' as const,
+          reason: `Mission Reward`,
+          at: Date.now(),
+        },
+        ...s.walletLedger,
+      ].slice(0, 40),
       xp: res.xp,
       level: res.level,
       ...(res.leveledUp
@@ -1738,6 +2184,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       album: s.album.slice(-20),
       shoppingBag: s.shoppingBag,
       achievements: s.achievements,
+      showroomBusiness: s.showroomBusiness,
+      walletLedger: s.walletLedger.slice(0, 40),
+      phoneMessages: s.phoneMessages.slice(0, 30),
+      youtubeChannel: s.youtubeChannel,
+      instagramProfile: s.instagramProfile,
       timeOfDay: s.timeOfDay,
       weather: s.weather,
       cameraMode: s.cameraMode,
@@ -1803,6 +2254,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       album: [],
       shoppingBag: { carrying: false, storeName: '', color: '#f59e0b', storedInVehicleId: null },
       achievements: [],
+      showroomBusiness: { ...DEFAULT_SHOWROOM_BUSINESS },
+      walletLedger: [],
+      phoneMessages: createSeedMessages(),
+      youtubeChannel: createDefaultYouTube(profile.name),
+      instagramProfile: createDefaultInstagram(profile.name),
       droneActive: false,
       phoneCameraActive: false,
       activeTaxi: null,

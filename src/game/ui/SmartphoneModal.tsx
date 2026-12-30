@@ -9,8 +9,10 @@ import {
   Download,
   ExternalLink,
   Heart,
+  Home,
   Image as ImageIcon,
   MapPin,
+  MessageSquare,
   Phone,
   Plane,
   Radio,
@@ -19,19 +21,35 @@ import {
   Trash2,
   User,
   Video,
+  Volume2,
+  Wallet,
   X,
+  Youtube,
   Briefcase,
 } from 'lucide-react';
 import {
   gameActions,
   liveInput,
+  STARTER_OWNED_VEHICLES,
   useGameStore,
   type MediaItem,
 } from '../GameState';
 import { LANDMARKS } from '../city/CityData';
 import { STORE_CATALOG } from '../city/StoreCatalog';
+import { VEHICLE_CATALOG } from '../vehicles/VehicleCatalog';
 
-type PhoneApp = 'home' | 'taxi' | 'instagram' | 'album' | 'contacts' | 'settings';
+type PhoneApp =
+  | 'home'
+  | 'taxi'
+  | 'messages'
+  | 'youtube'
+  | 'instagram'
+  | 'wallet'
+  | 'vehicles'
+  | 'property'
+  | 'album'
+  | 'contacts'
+  | 'settings';
 
 const SIM_DRIVERS = [
   { name: 'Raju Kumar', car: 'Yellow-Black Dzire Taxi', rating: '4.9', base: 120 },
@@ -69,12 +87,34 @@ export const SmartphoneModal: React.FC = () => {
   const settings = useGameStore((s) => s.settings);
   const updateSettings = useGameStore((s) => s.updateSettings);
   const playerName = useGameStore((s) => s.playerName);
+  const houseName = useGameStore((s) => s.houseName);
+  const societyName = useGameStore((s) => s.societyName);
+  const updateActiveProfile = useGameStore((s) => s.updateActiveProfile);
   const activeProfileId = useGameStore((s) => s.activeProfileId);
+  const ownedVehicles = useGameStore((s) => s.ownedVehicles);
+  const phoneMessages = useGameStore((s) => s.phoneMessages);
+  const markMessagesRead = useGameStore((s) => s.markMessagesRead);
+  const walletLedger = useGameStore((s) => s.walletLedger);
+  const youtubeChannel = useGameStore((s) => s.youtubeChannel);
+  const createYouTubeChannel = useGameStore((s) => s.createYouTubeChannel);
+  const uploadYouTubeVideo = useGameStore((s) => s.uploadYouTubeVideo);
+  const instagramProfile = useGameStore((s) => s.instagramProfile);
+  const updateInstagramProfile = useGameStore((s) => s.updateInstagramProfile);
+  const publishInstagramPost = useGameStore((s) => s.publishInstagramPost);
+  const likeInstagramPost = useGameStore((s) => s.likeInstagramPost);
 
   const [app, setApp] = useState<PhoneApp>('home');
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
   const [destId, setDestId] = useState<string>('itkhori_temple');
   const [driverIdx, setDriverIdx] = useState(0);
+  const [ytName, setYtName] = useState('');
+  const [ytHandle, setYtHandle] = useState('');
+  const [ytTitle, setYtTitle] = useState('');
+  const [igCaption, setIgCaption] = useState('');
+  const [igEditName, setIgEditName] = useState('');
+  const [propHouse, setPropHouse] = useState(houseName);
+  const [propSoc, setPropSoc] = useState(societyName);
+  const unreadCount = phoneMessages.filter((m) => !m.read).length;
 
   const taxiDests = useMemo(
     () =>
@@ -185,19 +225,54 @@ export const SmartphoneModal: React.FC = () => {
                   </div>
                 </div>
 
-                {/* App Icons Grid */}
-                <div className="grid grid-cols-3 gap-2.5">
+                {/* App Icons Grid (12+ Real Interactive Apps) */}
+                <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: 'drone', label: 'Drone', bg: 'bg-cyan-600', icon: Plane, onClick: launchDrone },
-                    { id: 'taxi', label: 'Taxi', bg: 'bg-amber-500', icon: Car, onClick: () => setApp('taxi') },
-                    { id: 'camera', label: 'Camera', bg: 'bg-zinc-700', icon: Camera, onClick: launchCamera },
-                    { id: 'album', label: 'Album', bg: 'bg-rose-600', icon: ImageIcon, onClick: () => setApp('album') },
-                    { id: 'instagram', label: 'Instagram', bg: 'bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600', icon: ExternalLink, onClick: () => setApp('instagram') },
                     { id: 'map', label: 'Maps', bg: 'bg-emerald-600', icon: MapPin, onClick: () => setOverlay('map') },
-                    { id: 'jobs', label: 'Jobs', bg: 'bg-indigo-600', icon: Briefcase, onClick: () => setOverlay('jobs') },
-                    { id: 'garage', label: 'Vehicles', bg: 'bg-blue-600', icon: Compass, onClick: () => setOverlay('garage') },
                     { id: 'contacts', label: 'Contacts', bg: 'bg-teal-600', icon: Phone, onClick: () => setApp('contacts') },
+                    {
+                      id: 'messages',
+                      label: 'Messages',
+                      bg: 'bg-green-600',
+                      icon: MessageSquare,
+                      badge: unreadCount > 0 ? String(unreadCount) : undefined,
+                      onClick: () => {
+                        setApp('messages');
+                        markMessagesRead();
+                      },
+                    },
+                    { id: 'camera', label: 'Camera', bg: 'bg-zinc-700', icon: Camera, onClick: launchCamera },
+                    {
+                      id: 'vlog',
+                      label: 'Vlog Rec',
+                      bg: 'bg-red-600',
+                      icon: Video,
+                      onClick: () => {
+                        setOverlay('none');
+                        gameActions.setPhoneCamera?.(true, 'selfie', 1);
+                        window.setTimeout(() => gameActions.toggleVideoRecording?.('camera'), 220);
+                      },
+                    },
+                    { id: 'album', label: 'Album', bg: 'bg-rose-600', icon: ImageIcon, onClick: () => setApp('album') },
+                    { id: 'youtube', label: 'YouTube', bg: 'bg-red-700', icon: Youtube, onClick: () => setApp('youtube') },
+                    { id: 'instagram', label: 'Instagram', bg: 'bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600', icon: ExternalLink, onClick: () => setApp('instagram') },
+                    { id: 'wallet', label: 'Wallet', bg: 'bg-amber-600', icon: Wallet, onClick: () => setApp('wallet') },
+                    { id: 'vehicles', label: 'Vehicles', bg: 'bg-blue-600', icon: Car, onClick: () => setApp('vehicles') },
+                    {
+                      id: 'property',
+                      label: 'Property',
+                      bg: 'bg-indigo-600',
+                      icon: Home,
+                      onClick: () => {
+                        setPropHouse(houseName);
+                        setPropSoc(societyName);
+                        setApp('property');
+                      },
+                    },
                     { id: 'settings', label: 'Settings', bg: 'bg-slate-600', icon: Settings, onClick: () => setApp('settings') },
+                    { id: 'drone', label: 'Drone', bg: 'bg-cyan-600', icon: Plane, onClick: launchDrone },
+                    { id: 'taxi', label: 'Taxi', bg: 'bg-amber-500', icon: Compass, onClick: () => setApp('taxi') },
+                    { id: 'jobs', label: 'Jobs', bg: 'bg-violet-600', icon: Briefcase, onClick: () => setOverlay('jobs') },
                   ].map((item) => {
                     const Icon = item.icon;
                     return (
@@ -205,10 +280,15 @@ export const SmartphoneModal: React.FC = () => {
                         key={item.id}
                         type="button"
                         onClick={item.onClick}
-                        className="flex flex-col items-center gap-1 rounded-2xl p-1.5 transition hover:bg-white/5 active:scale-95"
+                        className="relative flex flex-col items-center gap-1 rounded-2xl p-1 transition hover:bg-white/5 active:scale-95"
                       >
-                        <div className={`flex h-12 w-12 items-center justify-center rounded-2xl shadow-lg ${item.bg}`}>
+                        <div className={`relative flex h-11 w-11 items-center justify-center rounded-2xl shadow-lg ${item.bg}`}>
                           <Icon className="h-5 w-5 text-white" />
+                          {item.badge && (
+                            <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">
+                              {item.badge}
+                            </span>
+                          )}
                         </div>
                         <span className="text-[10px] font-semibold text-zinc-200">{item.label}</span>
                       </button>
@@ -343,26 +423,358 @@ export const SmartphoneModal: React.FC = () => {
             </div>
           )}
 
+          {app === 'messages' && (
+            <div className="space-y-2">
+              {phoneMessages.map((msg) => (
+                <div key={msg.id} className="rounded-xl border border-white/10 bg-zinc-900 p-2.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-emerald-300">{msg.sender}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        gameActions.unlockAudio?.();
+                        gameActions.speakCharacterDialogue?.(msg.role, msg.hindi);
+                      }}
+                      className="rounded-md bg-white/10 p-1 text-amber-300 hover:bg-white/20"
+                      title="Play Hindi voice"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <p className="font-hindi text-[11px] text-amber-100 leading-snug">{msg.hindi}</p>
+                  <p className="text-[10px] text-zinc-400">{msg.text}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {app === 'youtube' && (
+            <div className="space-y-2.5">
+              {/* Official Abhisha Gaming Real Channel Card */}
+              <div className="rounded-xl border border-red-500/40 bg-gradient-to-br from-red-950/60 to-zinc-900 p-3 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-[9px] font-black uppercase tracking-wider text-red-300">Official Creator</div>
+                    <div className="text-sm font-black text-white">ABHISHA GAMING</div>
+                  </div>
+                  <Youtube className="h-6 w-6 text-red-500" />
+                </div>
+                <p className="text-[10px] text-zinc-300">
+                  Opens real YouTube search in your browser. In-game creator stats below are simulated locally.
+                </p>
+                <a
+                  href="https://www.youtube.com/results?search_query=Abhisha+Gaming"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-red-600 py-1.5 text-[11px] font-black text-white hover:bg-red-500"
+                >
+                  Open Real YouTube <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+
+              {/* Player In-Game Channel */}
+              <div className="rounded-xl border border-white/10 bg-zinc-900 p-2.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-black text-white">{youtubeChannel.name}</div>
+                    <div className="text-[10px] text-zinc-400">
+                      {youtubeChannel.handle} · {youtubeChannel.subscribers} subs (simulated)
+                    </div>
+                  </div>
+                  <span className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">IN-GAME</span>
+                </div>
+                {!youtubeChannel.created ? (
+                  <div className="space-y-1.5">
+                    <input
+                      value={ytName}
+                      onChange={(e) => setYtName(e.target.value)}
+                      placeholder="Channel name (e.g. Palamu Vlogs)"
+                      className="w-full rounded-lg border border-white/15 bg-black/50 px-2.5 py-1.5 text-[11px] text-white"
+                    />
+                    <input
+                      value={ytHandle}
+                      onChange={(e) => setYtHandle(e.target.value)}
+                      placeholder="@yourhandle"
+                      className="w-full rounded-lg border border-white/15 bg-black/50 px-2.5 py-1.5 text-[11px] text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => createYouTubeChannel(ytName || `${playerName} Vlogs`, ytHandle || `@${playerName}`)}
+                      className="w-full rounded-lg bg-amber-500 py-1.5 text-[11px] font-black text-black"
+                    >
+                      Create My Channel
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <input
+                      value={ytTitle}
+                      onChange={(e) => setYtTitle(e.target.value)}
+                      placeholder="Vlog title (uses latest Album capture)"
+                      className="w-full rounded-lg border border-white/15 bg-black/50 px-2.5 py-1.5 text-[11px] text-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={album.length === 0}
+                      onClick={() => {
+                        const media = album[0];
+                        if (!media) return;
+                        uploadYouTubeVideo(ytTitle || `${locationName} Vlog`, media);
+                        setYtTitle('');
+                      }}
+                      className="w-full rounded-lg bg-red-600 disabled:bg-zinc-700 py-1.5 text-[11px] font-black text-white"
+                    >
+                      {album.length === 0 ? 'Capture Photo/Video First' : 'Upload Latest Capture'}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {youtubeChannel.videos.map((v) => (
+                <div key={v.id} className="flex gap-2 rounded-xl border border-white/10 bg-zinc-900 p-2">
+                  {v.kind === 'video' ? (
+                    <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded bg-zinc-800 text-red-400">
+                      <Video className="h-5 w-5" />
+                    </div>
+                  ) : (
+                    <img src={v.dataUrl} alt={v.title} className="h-12 w-16 shrink-0 rounded object-cover" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[11px] font-bold text-white">{v.title}</div>
+                    <div className="text-[10px] text-zinc-400">
+                      {v.views} views · {v.likes} likes (sim)
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {app === 'instagram' && (
-            <div className="flex flex-col items-center gap-3 rounded-2xl border border-pink-500/30 bg-gradient-to-br from-purple-950/60 via-zinc-900 to-amber-950/40 p-5 text-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600">
-                <ExternalLink className="h-8 w-8 text-white" />
+            <div className="space-y-2.5">
+              {/* Real DTO Vibes link card */}
+              <div className="rounded-xl border border-pink-500/35 bg-gradient-to-br from-purple-950/60 via-zinc-900 to-amber-950/40 p-3 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-black text-white">@dto_vibes</div>
+                  <div className="text-[10px] text-zinc-300">Official external Instagram</div>
+                </div>
+                <a
+                  href="https://instagram.com/dto_vibes"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-pink-500 to-amber-500 px-2.5 py-1.5 text-[10px] font-black text-white"
+                >
+                  Open <ExternalLink className="h-3 w-3" />
+                </a>
               </div>
-              <div>
-                <div className="text-base font-black text-white">@dto_vibes</div>
-                <div className="text-xs text-zinc-300">Official DTO Vibes Instagram</div>
+
+              {/* Player In-Game Instagram Profile */}
+              <div className="rounded-xl border border-white/10 bg-zinc-900 p-2.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-black text-white">@{instagramProfile.username}</div>
+                    <div className="text-[10px] text-zinc-400">
+                      {instagramProfile.followers} followers · {instagramProfile.posts.length} posts (sim)
+                    </div>
+                  </div>
+                  <span className="rounded bg-pink-500/20 px-1.5 py-0.5 text-[9px] font-bold text-pink-300">IN-GAME</span>
+                </div>
+                <div className="flex gap-1">
+                  <input
+                    value={igEditName}
+                    onChange={(e) => setIgEditName(e.target.value)}
+                    placeholder="Change username"
+                    className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-[10px] text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!igEditName.trim()) return;
+                      updateInstagramProfile(igEditName, playerName);
+                      setIgEditName('');
+                    }}
+                    className="rounded-lg bg-zinc-700 px-2 py-1 text-[10px] font-bold text-white"
+                  >
+                    Save
+                  </button>
+                </div>
+                <input
+                  value={igCaption}
+                  onChange={(e) => setIgCaption(e.target.value)}
+                  placeholder="Write caption for latest Album shot..."
+                  className="w-full rounded-lg border border-white/15 bg-black/50 px-2.5 py-1.5 text-[11px] text-white"
+                />
+                <button
+                  type="button"
+                  disabled={album.length === 0}
+                  onClick={() => {
+                    const media = album[0];
+                    if (!media) return;
+                    publishInstagramPost(igCaption || `Exploring ${locationName}!`, media);
+                    setIgCaption('');
+                  }}
+                  className="w-full rounded-lg bg-gradient-to-r from-pink-500 to-amber-500 disabled:from-zinc-700 disabled:to-zinc-700 py-1.5 text-[11px] font-black text-white"
+                >
+                  {album.length === 0 ? 'Capture Photo First' : 'Post Latest Capture'}
+                </button>
               </div>
-              <p className="text-[11px] text-zinc-400">
-                Opens the official Instagram profile directly in your browser. No game password or login is required.
-              </p>
-              <a
-                href="https://instagram.com/dto_vibes"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-pink-500 to-amber-500 py-2.5 text-xs font-black text-white"
+
+              {instagramProfile.posts.map((p) => (
+                <div key={p.id} className="overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
+                  {p.kind === 'video' ? (
+                    <video src={p.dataUrl} controls className="w-full max-h-40 bg-black" />
+                  ) : (
+                    <img src={p.dataUrl} alt={p.caption} className="w-full max-h-40 object-cover" />
+                  )}
+                  <div className="p-2 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => likeInstagramPost(p.id)}
+                        className="flex items-center gap-1 text-[11px] font-bold text-rose-400"
+                      >
+                        <Heart className={`h-3.5 w-3.5 ${p.likedByMe ? 'fill-current' : ''}`} />
+                        {p.likes}
+                      </button>
+                      <span className="text-[9px] text-zinc-500">simulated</span>
+                    </div>
+                    <div className="text-[11px] text-white">{p.caption}</div>
+                    {p.comments[0] && (
+                      <div className="text-[10px] text-zinc-400">💬 {p.comments[0]}</div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {app === 'wallet' && (
+            <div className="space-y-2.5">
+              <div className="rounded-xl border border-emerald-500/35 bg-gradient-to-br from-emerald-950/70 to-zinc-900 p-3">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Palamu Bank Wallet</div>
+                <div className="text-2xl font-black text-white">₹{money.toLocaleString('en-IN')}</div>
+                <div className="text-[10px] text-zinc-400">{playerName} · Local Offline Ledger</div>
+              </div>
+              <div className="text-[10px] font-bold uppercase text-zinc-400">Recent Transactions</div>
+              {walletLedger.length === 0 ? (
+                <div className="rounded-xl border border-white/10 bg-zinc-900 p-4 text-center text-[11px] text-zinc-400">
+                  No transactions yet. Complete jobs, missions, or buy items to see your live ledger.
+                </div>
+              ) : (
+                walletLedger.slice(0, 20).map((tx) => (
+                  <div
+                    key={tx.id}
+                    className="flex items-center justify-between rounded-xl border border-white/10 bg-zinc-900 px-2.5 py-2 text-[11px]"
+                  >
+                    <div className="min-w-0 pr-2">
+                      <div className="truncate font-semibold text-white">{tx.reason}</div>
+                      <div className="text-[9px] text-zinc-500">{new Date(tx.at).toLocaleTimeString()}</div>
+                    </div>
+                    <span className={`shrink-0 font-black ${tx.kind === 'credit' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {tx.kind === 'credit' ? '+' : '−'}₹{tx.amount.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {app === 'vehicles' && (
+            <div className="space-y-2">
+              <div className="text-[10px] font-bold uppercase text-zinc-400">Owned Garage ({ownedVehicles.length})</div>
+              {ownedVehicles.map((vt) => {
+                const vm = VEHICLE_CATALOG[vt];
+                if (!vm) return null;
+                const sellable = !STARTER_OWNED_VEHICLES.includes(vt);
+                return (
+                  <div key={vt} className="rounded-xl border border-white/10 bg-zinc-900 p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-xs font-bold text-white">{vm.name}</div>
+                        <div className="text-[10px] text-zinc-400">{vm.brand} · {Math.round(vm.maxSpeed * 3.6)} km/h</div>
+                      </div>
+                      <Car className="h-4 w-4 text-sky-400" />
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          gameActions.spawnVehicle?.(vt);
+                          closePhone();
+                        }}
+                        className="flex-1 rounded-lg bg-emerald-600 py-1 text-[10px] font-bold text-white"
+                      >
+                        Spawn
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOverlay('vehicle_custom')}
+                        className="flex-1 rounded-lg bg-zinc-800 py-1 text-[10px] font-bold text-amber-300"
+                      >
+                        Custom
+                      </button>
+                      {sellable && (
+                        <button
+                          type="button"
+                          onClick={() => gameActions.sellVehicle?.(vt)}
+                          className="rounded-lg bg-rose-950 px-2 py-1 text-[10px] font-bold text-rose-300"
+                        >
+                          Sell
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {app === 'property' && (
+            <div className="space-y-3 text-xs">
+              <div className="rounded-xl border border-indigo-500/35 bg-indigo-950/35 p-3">
+                <div className="text-[10px] font-bold uppercase text-indigo-300">Owned Personal House</div>
+                <div className="text-sm font-black text-white">{houseName}</div>
+                <div className="text-[10px] text-zinc-300">{societyName}</div>
+              </div>
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-bold uppercase text-zinc-400">House Nameplate</span>
+                <input
+                  value={propHouse}
+                  onChange={(e) => setPropHouse(e.target.value)}
+                  maxLength={28}
+                  className="w-full rounded-xl border border-white/15 bg-zinc-900 px-3 py-2 text-xs text-white"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-bold uppercase text-zinc-400">Society / Colony</span>
+                <input
+                  value={propSoc}
+                  onChange={(e) => setPropSoc(e.target.value)}
+                  maxLength={28}
+                  className="w-full rounded-xl border border-white/15 bg-zinc-900 px-3 py-2 text-xs text-white"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  updateActiveProfile({ houseName: propHouse, societyName: propSoc });
+                  gameActions.saveNow?.();
+                  gameActions.playClick?.();
+                }}
+                className="w-full rounded-xl bg-amber-500 py-2 text-xs font-black uppercase text-black"
               >
-                Open Instagram <ExternalLink className="h-3.5 w-3.5" />
-              </a>
+                Update Live Signboard
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  gameActions.setGpsDestination?.('Shanti Niketan Society', 70, 206);
+                  closePhone();
+                }}
+                className="w-full rounded-xl bg-emerald-600/80 py-2 text-xs font-bold text-white"
+              >
+                GPS to Shanti Niketan Society
+              </button>
             </div>
           )}
 
@@ -491,8 +903,8 @@ export const SmartphoneModal: React.FC = () => {
             <div className="space-y-3 text-xs">
               <div className="rounded-xl border border-white/10 bg-zinc-900 p-2.5">
                 <div className="mb-1.5 font-bold text-amber-400">Graphics Quality</div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(['LOW', 'MEDIUM', 'HIGH'] as const).map((q) => (
+                <div className="grid grid-cols-4 gap-1">
+                  {(['LOW', 'MEDIUM', 'HIGH', 'ULTRA'] as const).map((q) => (
                     <button
                       key={q}
                       type="button"
@@ -500,7 +912,7 @@ export const SmartphoneModal: React.FC = () => {
                         updateSettings({ graphics: q });
                         gameActions.applySettings?.();
                       }}
-                      className={`rounded-lg py-1.5 text-[10px] font-bold ${
+                      className={`rounded-lg py-1.5 text-[9px] font-bold ${
                         settings.graphics === q ? 'bg-amber-500 text-black' : 'bg-zinc-800 text-zinc-300'
                       }`}
                     >

@@ -430,3 +430,50 @@ export function createTireDustSystem(maxCount = 160): TireDustSystem {
     },
   };
 }
+
+export interface WindShaderController {
+  update: (elapsed: number, windStrength: number) => void;
+}
+
+/**
+ * Extends a PBR MeshStandardMaterial with subtle GPU vertex wind sway via
+ * onBeforeCompile, keeping full shadows, alphaTest cutouts, and fog intact.
+ */
+export function applyFoliageWindShader(
+  material: THREE.MeshStandardMaterial,
+  amplitude = 0.22
+): WindShaderController {
+  const uniforms = {
+    uWindTime: { value: 0 },
+    uWindStrength: { value: 0.4 },
+    uWindAmp: { value: amplitude },
+  };
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = uniforms.uWindTime;
+    shader.uniforms.uWindStrength = uniforms.uWindStrength;
+    shader.uniforms.uWindAmp = uniforms.uWindAmp;
+    shader.vertexShader =
+      `uniform float uWindTime;\nuniform float uWindStrength;\nuniform float uWindAmp;\n` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float hMask = clamp((transformed.y + 0.5) * 0.45, 0.0, 1.5);
+        float swayPhase = uWindTime * (1.3 + uWindStrength * 1.4) + transformed.x * 0.37 + transformed.z * 0.29;
+        #ifdef USE_INSTANCING
+          swayPhase += instanceMatrix[3][0] * 0.17 + instanceMatrix[3][2] * 0.13;
+        #endif
+        transformed.x += sin(swayPhase) * uWindAmp * uWindStrength * hMask;
+        transformed.z += cos(swayPhase * 0.83) * uWindAmp * 0.65 * uWindStrength * hMask;`
+      );
+  };
+  material.customProgramCacheKey = () => `jh_wind_${amplitude.toFixed(2)}`;
+  material.needsUpdate = true;
+
+  return {
+    update: (elapsed: number, windStrength: number) => {
+      uniforms.uWindTime.value = elapsed;
+      uniforms.uWindStrength.value = windStrength;
+    },
+  };
+}
+

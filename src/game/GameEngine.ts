@@ -55,6 +55,10 @@ import {
   buildJharkhandRailways,
   type JharkhandRailwaysResult,
 } from './world/JharkhandRailways';
+import {
+  buildPalamuCommunityWorld,
+  type PalamuCommunityResult,
+} from './world/PalamuCommunityAndShowroom';
 import { CinematicCameraController } from './camera/CinematicCamera';
 import {
   getEpisodeById,
@@ -183,6 +187,7 @@ export class GameEngine {
   private tireDust: TireDustSystem;
   private stadium: RanchiStadiumResult;
   private railways: JharkhandRailwaysResult;
+  private communityWorld: PalamuCommunityResult;
   private cinematicCam = new CinematicCameraController();
   private activeCutscene: {
     shots: StoryShot[];
@@ -370,6 +375,8 @@ export class GameEngine {
     this.scene.add(this.stadium.group);
     this.railways = buildJharkhandRailways(this.textures, this.physics);
     this.scene.add(this.railways.group);
+    this.communityWorld = buildPalamuCommunityWorld(this.textures, this.physics, maxAniso);
+    this.scene.add(this.communityWorld.group);
 
     const store = useGameStore.getState();
     this.lastKnownLevel = store.level;
@@ -664,11 +671,25 @@ export class GameEngine {
   }
 
   private bindActions() {
+    this.audio.setVoiceStateListener((vs) => {
+      useGameStore.getState().setVoiceSpeaking(vs);
+    });
     gameActions.unlockAudio = () => this.audio.unlock();
     gameActions.playClick = () => this.audio.playClick();
     gameActions.playCash = () => this.audio.playChime('cash');
     gameActions.playDoor = (isGate) => this.audio.playDoor(isGate);
-    gameActions.speakHindi = (txt) => this.audio.speakHindi(txt);
+    gameActions.speakHindi = (txt, role) => this.audio.speakHindi(txt, role ?? 'male_npc');
+    gameActions.speakCharacterDialogue = (role, txt, assetKey) =>
+      this.audio.speakCharacterDialogue(role, txt, assetKey);
+    gameActions.getVoiceProviderLabel = () => this.audio.getVoiceProviderInfo().label;
+    gameActions.sellVehicle = (type) => {
+      const meta = VEHICLE_CATALOG[type];
+      if (!meta) return false;
+      const refund = Math.round(meta.price * 0.7);
+      const ok = useGameStore.getState().sellVehicle(type, refund, meta.name);
+      if (ok) this.audio.playChime('cash');
+      return ok;
+    };
     gameActions.refreshHouseSign = (houseName, societyName) => {
       this.city.updateHouseSign(houseName, societyName);
     };
@@ -958,7 +979,7 @@ export class GameEngine {
       useGameStore.getState().setActiveStoreId(storeId);
       useGameStore.getState().setOverlay('store');
       this.audio.playDoor(false);
-      this.audio.speakHindi(st.greetingHindi);
+      this.audio.speakCharacterDialogue('shopkeeper', st.greetingHindi);
     };
 
     gameActions.holdShoppingBag = (storeName: string, color = '#f59e0b') => {
@@ -1786,7 +1807,7 @@ export class GameEngine {
       if (!cfg) return;
       this.clearInputs();
       this.audio.playChime('talk');
-      this.audio.speakHindi(cfg.lines[0]);
+      this.audio.speakCharacterDialogue('shopkeeper', cfg.lines[0]);
       store.setShopSession({
         shopId: cfg.id,
         shopName: cfg.shopName,
@@ -1808,7 +1829,17 @@ export class GameEngine {
 
   private triggerDialogue(speaker: string, category: string, hindi: string, english: string) {
     this.audio.playChime('talk');
-    this.audio.speakHindi(hindi);
+    const lower = `${speaker} ${category}`.toLowerCase();
+    const role = lower.includes('police') || lower.includes('inspector')
+      ? 'police'
+      : lower.includes('shop') || lower.includes('chai') || lower.includes('vendor') || lower.includes('dealer')
+      ? 'shopkeeper'
+      : lower.includes('priya') || lower.includes('pooja') || lower.includes('neha') || lower.includes('anjali') || lower.includes('ayesha') || lower.includes('woman') || lower.includes('lady') || lower.includes('aunt')
+      ? 'female_npc'
+      : lower.includes('village') || lower.includes('farmer') || lower.includes('elder')
+      ? 'villager'
+      : 'male_npc';
+    this.audio.speakCharacterDialogue(role, hindi);
     useGameStore.getState().setDialogue({
       speaker,
       category,
@@ -2054,6 +2085,16 @@ export class GameEngine {
     const floodIntensity = isNight ? 2.4 : isSunset || isRain ? 1.2 : 0.25;
     for (const fm of this.stadium.floodlightMats) {
       fm.emissiveIntensity = floodIntensity;
+    }
+
+    // Society streetlights, temple flag flutter & weather-driven GPU wind shader
+    this.communityWorld.lampBulbs.emissiveIntensity = lampIntensity;
+    const windStrength = store.weather === 'heavy_rain' ? 1.65 : isRain ? 1.15 : isCloudy ? 0.72 : 0.42;
+    for (const wc of this.communityWorld.windControllers) {
+      wc.update(this.elapsed, windStrength);
+    }
+    for (const flag of this.communityWorld.templeFlags) {
+      flag.rotation.y = Math.sin(this.elapsed * (2.6 + windStrength * 2.2)) * (0.28 + windStrength * 0.14);
     }
 
     // Slow clouds drift, showroom turntables, & Koel river shimmer
@@ -3412,7 +3453,7 @@ export class GameEngine {
             if (!this.activeCutscene) {
               this.audio.playRailwayPAChime();
               window.setTimeout(() => {
-                if (!this.activeCutscene) this.audio.speakStoryLine(st.announcement, 1.18, 0.88);
+                if (!this.activeCutscene) this.audio.speakCharacterDialogue('announcer', st.announcement);
               }, 750);
               store.pushNotification(`${st.hindiName} · ${st.name}`, 'info');
             }
@@ -3549,6 +3590,7 @@ export class GameEngine {
     this.raceRacers.forEach((r) => r.rig.dispose());
     this.stadium.dispose();
     this.railways.dispose();
+    this.communityWorld.dispose();
     if (this.taxiRig) this.taxiRig.dispose();
     this.textures.dispose();
     this.audio.dispose();
