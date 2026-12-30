@@ -97,11 +97,31 @@ export const VEHICLE_CATALOG: Record<VehicleType, VehicleMeta> = {
     type: 'suv', name: 'Palamu SUV', hindiName: 'पलामू एसयूवी', brand: 'Vindhya 4x4',
     maxSpeed: 25, accel: 10.5, brake: 16, turnSpeed: 1.75, fuelCapacity: 110, fuelBurn: 0.78,
     color: 0x2f3b31, accentColor: 0x9ca3af, price: 28000, category: 'suv', showroom: true, isCar: true, defaultHorn: 'suv_deep',
+    mass: 1.45, grip: 0.92, bodyRoll: 1.15, suspensionTravel: 0.08,
+  },
+  scorpio_s11: {
+    type: 'scorpio_s11', name: 'Mahindra Scorpio S11', hindiName: 'महिंद्रा स्कॉर्पियो S11 (काला)', brand: 'Mahindra',
+    maxSpeed: 31, accel: 13.8, brake: 19.5, turnSpeed: 1.88, fuelCapacity: 120, fuelBurn: 0.82,
+    color: 0x111318, accentColor: 0xd4d4d8, price: 42000, category: 'suv', showroom: true, isCar: true, defaultHorn: 'suv_deep',
+    mass: 1.65, grip: 0.95, bodyRoll: 1.28, suspensionTravel: 0.1,
+  },
+  scorpio_s12: {
+    type: 'scorpio_s12', name: 'Mahindra Scorpio S12', hindiName: 'महिंद्रा स्कॉर्पियो S12 क्लासिक', brand: 'Mahindra',
+    maxSpeed: 33, accel: 14.8, brake: 20.5, turnSpeed: 1.92, fuelCapacity: 125, fuelBurn: 0.86,
+    color: 0x0b0d12, accentColor: 0xe5e7eb, price: 49000, category: 'suv', showroom: true, isCar: true, defaultHorn: 'suv_deep',
+    mass: 1.68, grip: 0.97, bodyRoll: 1.18, suspensionTravel: 0.095,
+  },
+  thar_black: {
+    type: 'thar_black', name: 'Mahindra Thar Black 4x4', hindiName: 'महिंद्रा थार ब्लैक 4x4', brand: 'Mahindra',
+    maxSpeed: 29, accel: 13.2, brake: 18.5, turnSpeed: 2.02, fuelCapacity: 115, fuelBurn: 0.88,
+    color: 0x0f1115, accentColor: 0x3f3f46, price: 46000, category: 'suv', showroom: true, isCar: true, defaultHorn: 'suv_deep',
+    mass: 1.52, grip: 1.0, bodyRoll: 1.32, suspensionTravel: 0.115,
   },
   thakur_4x4: {
     type: 'thakur_4x4', name: 'Thakur 4x4 Off-Road', hindiName: 'ठाकुर ऑफ-रोड एसयूवी', brand: 'Vindhya 4x4',
     maxSpeed: 28, accel: 12.5, brake: 18, turnSpeed: 1.82, fuelCapacity: 120, fuelBurn: 0.85,
     color: 0x181c24, accentColor: 0xf59e0b, price: 45000, category: 'suv', showroom: true, isCar: true, defaultHorn: 'suv_deep',
+    mass: 1.55, grip: 0.98, bodyRoll: 1.2, suspensionTravel: 0.1,
   },
   koel_monarch: {
     type: 'koel_monarch', name: 'Koel Monarch', hindiName: 'कोयल मोनार्क लक्ज़री', brand: 'DTO Reserve',

@@ -488,6 +488,45 @@ export class AudioManager {
     this.waterfallGain.gain.setTargetAtTime(clamped * 0.24, this.ctx.currentTime, 0.2);
   }
 
+  private lastScreechTime = 0;
+
+  /**
+   * Procedural stereo-panned spatial tire screech (for handbrake drifts / sharp turns)
+   * and stadium crowd roar bursts when racing near Ranchi Speedway.
+   */
+  public updateSpatialDriftAndStadium(skidIntensity: number, stadiumProximity: number, pan01: number) {
+    if (!this.initialized || !this.ctx || !this.envBus || this.mixer.muted) return;
+    const now = this.ctx.currentTime;
+    if (skidIntensity > 0.25 && now - this.lastScreechTime > 0.09) {
+      this.lastScreechTime = now;
+      const osc = this.ctx.createOscillator();
+      const filt = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(1020 + Math.random() * 240, now);
+      filt.type = 'bandpass';
+      filt.frequency.value = 1450;
+      filt.Q.value = 4.2;
+      gain.gain.setValueAtTime(Math.min(0.06, skidIntensity * 0.045), now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(filt);
+      filt.connect(gain);
+      if (typeof this.ctx.createStereoPanner === 'function') {
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan01));
+        gain.connect(panner);
+        panner.connect(this.envBus);
+      } else {
+        gain.connect(this.envBus);
+      }
+      osc.start(now);
+      osc.stop(now + 0.12);
+    }
+    if (stadiumProximity > 0.2 && this.ambienceGain) {
+      this.ambienceGain.gain.setTargetAtTime(0.04 + stadiumProximity * 0.07, now, 0.25);
+    }
+  }
+
   public playShutter() {
     this.unlock();
     if (!this.ctx || !this.masterGain || this.mixer.muted) return;
@@ -527,6 +566,164 @@ export class AudioManager {
       osc.start(now);
       osc.stop(now + 2.3);
     });
+  }
+
+  public playTrainHorn() {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.mixer.muted) return;
+    const now = this.ctx.currentTime;
+    [164.8, 207.7].forEach((f) => {
+      const osc = this.ctx!.createOscillator();
+      const filt = this.ctx!.createBiquadFilter();
+      const g = this.ctx!.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now);
+      filt.type = 'lowpass';
+      filt.frequency.value = 640;
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.095, now + 0.14);
+      g.gain.setValueAtTime(0.09, now + 0.95);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.55);
+      osc.connect(filt);
+      filt.connect(g);
+      g.connect(this.masterGain!);
+      osc.start(now);
+      osc.stop(now + 1.6);
+    });
+  }
+
+  public playRailwayPAChime() {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.mixer.muted) return;
+    const now = this.ctx.currentTime;
+    [523.25, 659.25, 783.99, 659.25].forEach((f, idx) => {
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'triangle';
+      const t = now + idx * 0.18;
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.075, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+      osc.connect(g);
+      g.connect(this.masterGain!);
+      osc.start(t);
+      osc.stop(t + 0.38);
+    });
+  }
+
+  public playRadioSquelch() {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.mixer.muted) return;
+    this.playTone(1720, 0.05, 'square', 0.04, this.masterGain);
+    window.setTimeout(() => this.playTone(2150, 0.035, 'sawtooth', 0.03, this.masterGain), 52);
+  }
+
+  public playDramaticBassHit() {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.mixer.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(98, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.85);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 1.1);
+  }
+
+  private activeAudioEl: HTMLAudioElement | null = null;
+  private storyAudioManifest: Set<string> | null = null;
+  private storyAudioManifestPromise: Promise<Set<string>> | null = null;
+  private storyAudioSeq = 0;
+
+  private loadStoryAudioManifest(): Promise<Set<string>> {
+    if (this.storyAudioManifest) {
+      return Promise.resolve(this.storyAudioManifest);
+    }
+    if (!this.storyAudioManifestPromise) {
+      this.storyAudioManifestPromise = fetch('./audio/story/manifest.json')
+        .then((res) => (res.ok ? res.json() : { files: [] }))
+        .then((data: { files?: unknown }) => {
+          const list = Array.isArray(data?.files)
+            ? data.files.filter((f): f is string => typeof f === 'string')
+            : [];
+          this.storyAudioManifest = new Set(list);
+          return this.storyAudioManifest;
+        })
+        .catch(() => {
+          this.storyAudioManifest = new Set();
+          return this.storyAudioManifest;
+        });
+    }
+    return this.storyAudioManifestPromise;
+  }
+
+  public speakStoryLine(text: string, pitch = 0.95, rate = 0.95, assetKey?: string) {
+    if (this.mixer.muted || this.mixer.voice <= 0.02) return;
+    const seq = ++this.storyAudioSeq;
+    try {
+      if (this.activeAudioEl) {
+        this.activeAudioEl.pause();
+        this.activeAudioEl = null;
+      }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
+
+    const fallbackSpeak = () => {
+      if (seq !== this.storyAudioSeq) return;
+      if (!('speechSynthesis' in window)) return;
+      try {
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'hi-IN';
+        utter.rate = rate;
+        utter.pitch = pitch;
+        utter.volume = Math.min(1, this.mixer.master * this.mixer.voice);
+        const voices = window.speechSynthesis.getVoices();
+        const hiVoice = voices.find((v) => v.lang.toLowerCase().includes('hi'));
+        if (hiVoice) utter.voice = hiVoice;
+        window.speechSynthesis.speak(utter);
+      } catch {
+        // ignore
+      }
+    };
+
+    if (!assetKey) {
+      fallbackSpeak();
+      return;
+    }
+
+    // Check optional voice asset manifest once so missing MP3s never emit 404 console errors
+    void this.loadStoryAudioManifest().then((files) => {
+      if (seq !== this.storyAudioSeq) return;
+      if (files.has(assetKey)) {
+        const el = new Audio(`./audio/story/${assetKey}`);
+        el.volume = Math.min(1, this.mixer.master * this.mixer.voice);
+        el.onerror = fallbackSpeak;
+        el.play().catch(fallbackSpeak);
+        this.activeAudioEl = el;
+      } else {
+        fallbackSpeak();
+      }
+    });
+  }
+
+  public stopStoryAudio() {
+    this.storyAudioSeq++;
+    try {
+      if (this.activeAudioEl) {
+        this.activeAudioEl.pause();
+        this.activeAudioEl = null;
+      }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
   }
 
   public speakHindi(text: string) {

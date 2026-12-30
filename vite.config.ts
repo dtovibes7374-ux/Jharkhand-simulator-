@@ -94,7 +94,10 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          // Disabled in dev because DISABLE_HMR=true turns off the Vite HMR WebSocket,
+          // causing registerDevSW to throw SendBeforeConnectError. Production builds
+          // still generate the full offline Workbox service worker and manifest.
+          enabled: false,
           type: 'module',
         },
       }),

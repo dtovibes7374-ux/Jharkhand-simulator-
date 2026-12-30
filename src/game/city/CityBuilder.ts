@@ -72,8 +72,8 @@ export function buildDaltonganjCity(
   const houseUpgradeMeshes: Record<string, THREE.Object3D> = {};
   const lodSmallProps: THREE.Object3D[] = [];
 
-  // 1. Extended Ground Terrain (covers full 8-region Jharkhand Open World)
-  const terrainGeo = trackGeo(new THREE.PlaneGeometry(3600, 2900));
+  // 1. Extended Ground Terrain (covers full 24-district Jharkhand Open World)
+  const terrainGeo = trackGeo(new THREE.PlaneGeometry(4200, 3400));
   const terrainMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.grassMap,
@@ -83,7 +83,7 @@ export function buildDaltonganjCity(
   );
   const terrain = new THREE.Mesh(terrainGeo, terrainMat);
   terrain.rotation.x = -Math.PI / 2;
-  terrain.position.set(1080, -0.05, 220);
+  terrain.position.set(1120, -0.05, 210);
   terrain.receiveShadow = true;
   group.add(terrain);
 

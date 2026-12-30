@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Briefcase,
   Car,
@@ -76,7 +77,11 @@ export function MainMenuOverlay() {
             onClick={() => {
               gameActions.unlockAudio?.();
               gameActions.playClick?.();
+              const unseen = !useGameStore.getState().storyProgress.introSeen;
               setScreen('playing');
+              if (unseen) {
+                gameActions.startStoryIntro?.();
+              }
             }}
             className="min-h-[48px] px-7 py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-display text-xl font-bold tracking-wide flex items-center gap-2 active:scale-95 transition-transform"
           >
@@ -105,6 +110,10 @@ export function MainMenuOverlay() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => setOverlay('story')} className="min-h-[42px] px-3.5 rounded-lg bg-amber-600/90 hover:bg-amber-500 text-slate-950 text-xs font-black flex items-center gap-1.5">
+            <Play className="w-3.5 h-3.5 fill-current" />
+            STORY MODE
+          </button>
           <button type="button" onClick={() => setOverlay('profile')} className="min-h-[42px] px-3.5 rounded-lg hud-surface text-slate-100 hover:bg-white/15 text-xs font-semibold flex items-center gap-1.5">
             <User className="w-4 h-4 text-amber-400" />
             PROFILE
@@ -160,6 +169,11 @@ export function PauseMenuOverlay() {
           Resume Game
         </button>
 
+        <button type="button" onClick={() => setOverlay('story')} className="min-h-[42px] rounded-lg bg-amber-600/25 border border-amber-400/50 hover:bg-amber-600/40 text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5">
+          <Play className="w-3.5 h-3.5 fill-current" />
+          Story Mode (6 Episodes · Koyla Nagari)
+        </button>
+
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={() => setOverlay('map')} className="min-h-[40px] rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center justify-center gap-1.5"><MapIcon className="w-4 h-4" />Map</button>
           <button type="button" onClick={() => setOverlay('garage')} className="min-h-[40px] rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center justify-center gap-1.5"><Car className="w-4 h-4" />Garage</button>
@@ -179,7 +193,7 @@ export function PauseMenuOverlay() {
         </div>
 
         <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/10">
-          <button type="button" onClick={() => { gameActions.resetGame?.(); setScreen('playing'); }} className="min-h-[40px] rounded-lg bg-white/10 hover:bg-red-500/30 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1">
+          <button type="button" onClick={() => { gameActions.resetGame?.(); gameActions.startStoryIntro?.(); }} className="min-h-[40px] rounded-lg bg-white/10 hover:bg-red-500/30 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1">
             <RotateCcw className="w-3.5 h-3.5" />
             New Game
           </button>
@@ -336,8 +350,13 @@ export function SettingsModal() {
   const weather = useGameStore((s) => s.weather);
   const timeOfDay = useGameStore((s) => s.timeOfDay);
   const updateSettings = useGameStore((s) => s.updateSettings);
+  const updateUiVisibility = useGameStore((s) => s.updateUiVisibility);
+  const updateDrivingSettings = useGameStore((s) => s.updateDrivingSettings);
+  const resetUiVisibility = useGameStore((s) => s.resetUiVisibility);
   const setCameraMode = useGameStore((s) => s.setCameraMode);
   const setOverlay = useGameStore((s) => s.setOverlay);
+
+  const [tab, setTab] = useState<'general' | 'ui' | 'driving'>('general');
 
   if (overlay !== 'settings') return null;
 
@@ -354,123 +373,297 @@ export function SettingsModal() {
     window.setTimeout(() => gameActions.applySettings?.(), 10);
   };
 
+  const uiToggleList: { key: keyof typeof settings.uiVisibility; label: string }[] = [
+    { key: 'hudStats', label: 'Player Stats & Clock' },
+    { key: 'locationBanner', label: 'District & Location Banner' },
+    { key: 'minimap', label: 'Mini-map' },
+    { key: 'gpsBanner', label: 'GPS Route & Turn Banner' },
+    { key: 'vehicleInfo', label: 'Speedometer & Fuel HUD' },
+    { key: 'controls', label: 'Touch Driving Controls' },
+    { key: 'quickStrip', label: 'Left Quick Action Buttons' },
+    { key: 'notifications', label: 'Notifications / Toasts' },
+    { key: 'droneHud', label: 'Drone HUD Overlay' },
+    { key: 'navigationMarkers', label: 'Mission Objective Line' },
+    { key: 'debugInfo', label: 'Debug FPS / Coordinates' },
+    { key: 'consolePanel', label: 'Console Event Log' },
+  ];
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-4">
       <div className="hud-surface-strong w-full max-w-lg rounded-xl overflow-hidden max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-          <h2 className="font-display text-2xl font-bold text-white">Settings &amp; Audio Mixer</h2>
+          <h2 className="font-display text-2xl font-bold text-white">Settings &amp; Customization</h2>
           <button type="button" onClick={() => setOverlay('none')} className="min-h-[38px] min-w-[38px] rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white" aria-label="Close settings">
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        {/* Settings Tabs */}
+        <div className="grid grid-cols-3 gap-1.5 border-b border-white/10 bg-black/30 px-4 py-2">
+          {([
+            ['general', 'Audio & Graphics'],
+            ['ui', 'UI Show / Hide'],
+            ['driving', 'Driving Controls'],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`rounded-lg py-1.5 text-[11px] font-bold transition ${
+                tab === id ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-slate-200 hover:bg-white/20'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         <div className="p-4 flex flex-col gap-3.5 overflow-y-auto text-sm">
-          <div>
-            <div className="text-xs text-slate-300 mb-1.5">Graphics Quality</div>
-            <div className="grid grid-cols-4 gap-2">
-              {qualities.map((q) => (
-                <button key={q} type="button" onClick={() => apply({ graphics: q })} className={`py-2 rounded-lg text-xs font-semibold ${settings.graphics === q ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-white'}`}>
-                  {q}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 5-Channel Sound Mixer */}
-          <div className="rounded-lg bg-white/5 border border-white/10 p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase text-amber-300">5-Channel Audio Mixer</span>
-              <button type="button" onClick={() => apply({ muted: !settings.muted })} className="rounded-md bg-white/10 px-2 py-1 text-xs flex items-center gap-1 text-white">
-                {settings.muted ? <VolumeX className="w-3.5 h-3.5 text-red-400" /> : <Volume2 className="w-3.5 h-3.5 text-amber-400" />}
-                {settings.muted ? 'Muted' : 'On'}
-              </button>
-            </div>
-            {([
-              { key: 'volume', label: 'Master Volume' },
-              { key: 'engineVolume', label: 'Vehicle Engines & Horns' },
-              { key: 'envVolume', label: 'Environment (Rain, Birds, Wind)' },
-              { key: 'voiceVolume', label: 'NPC Hindi Voice' },
-              { key: 'musicVolume', label: 'Menu Ambient Music' },
-            ] as const).map((ch) => (
-              <div key={ch.key}>
-                <div className="flex justify-between text-[11px] text-slate-300">
-                  <span>{ch.label}</span>
-                  <span className="font-mono tabular-nums">{Math.round(settings[ch.key] * 100)}%</span>
+          {tab === 'general' && (
+            <>
+              <div>
+                <div className="text-xs text-slate-300 mb-1.5">Graphics Quality</div>
+                <div className="grid grid-cols-4 gap-2">
+                  {qualities.map((q) => (
+                    <button key={q} type="button" onClick={() => apply({ graphics: q })} className={`py-2 rounded-lg text-xs font-semibold ${settings.graphics === q ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-white'}`}>
+                      {q}
+                    </button>
+                  ))}
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={settings[ch.key]}
-                  onChange={(e) => apply({ [ch.key]: parseFloat(e.target.value), muted: false })}
-                  className="w-full accent-amber-500 h-1.5"
-                />
               </div>
-            ))}
-          </div>
 
-          <div>
-            <div className="flex justify-between text-xs text-slate-300 mb-1">
-              <span>Camera Sensitivity</span>
-              <span className="font-mono tabular-nums">{settings.sensitivity.toFixed(1)}x</span>
-            </div>
-            <input type="range" min={0.5} max={2.0} step={0.1} value={settings.sensitivity} onChange={(e) => apply({ sensitivity: parseFloat(e.target.value) })} className="w-full accent-amber-500" />
-          </div>
+              <div className="rounded-lg bg-white/5 border border-white/10 p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase text-amber-300">5-Channel Audio Mixer</span>
+                  <button type="button" onClick={() => apply({ muted: !settings.muted })} className="rounded-md bg-white/10 px-2 py-1 text-xs flex items-center gap-1 text-white">
+                    {settings.muted ? <VolumeX className="w-3.5 h-3.5 text-red-400" /> : <Volume2 className="w-3.5 h-3.5 text-amber-400" />}
+                    {settings.muted ? 'Muted' : 'On'}
+                  </button>
+                </div>
+                {([
+                  { key: 'volume', label: 'Master Volume' },
+                  { key: 'engineVolume', label: 'Vehicle Engines & Horns' },
+                  { key: 'envVolume', label: 'Environment (Rain, Birds, Wind)' },
+                  { key: 'voiceVolume', label: 'NPC Hindi Voice' },
+                  { key: 'musicVolume', label: 'Menu Ambient Music' },
+                ] as const).map((ch) => (
+                  <div key={ch.key}>
+                    <div className="flex justify-between text-[11px] text-slate-300">
+                      <span>{ch.label}</span>
+                      <span className="font-mono tabular-nums">{Math.round(settings[ch.key] * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={settings[ch.key]}
+                      onChange={(e) => apply({ [ch.key]: parseFloat(e.target.value), muted: false })}
+                      className="w-full accent-amber-500 h-1.5"
+                    />
+                  </div>
+                ))}
+              </div>
 
-          <div>
-            <div className="text-xs text-slate-300 mb-1.5 flex items-center gap-1.5"><Compass className="w-3.5 h-3.5 text-amber-400" />Camera Mode</div>
-            <div className="grid grid-cols-2 gap-2">
-              {([0, 1, 2, 3] as CameraMode[]).map((m) => (
-                <button key={m} type="button" onClick={() => setCameraMode(m)} className={`py-2 px-2 rounded-lg text-xs font-medium ${cameraMode === m ? 'bg-amber-500 text-slate-950 font-semibold' : 'bg-white/10 text-white'}`}>
-                  {CAMERA_MODE_LABELS[m]}
+              <div>
+                <div className="flex justify-between text-xs text-slate-300 mb-1">
+                  <span>Camera Sensitivity</span>
+                  <span className="font-mono tabular-nums">{settings.sensitivity.toFixed(1)}x</span>
+                </div>
+                <input type="range" min={0.5} max={2.0} step={0.1} value={settings.sensitivity} onChange={(e) => apply({ sensitivity: parseFloat(e.target.value) })} className="w-full accent-amber-500" />
+              </div>
+
+              <div>
+                <div className="text-xs text-slate-300 mb-1.5 flex items-center gap-1.5"><Compass className="w-3.5 h-3.5 text-amber-400" />Camera Mode</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {([0, 1, 2, 3] as CameraMode[]).map((m) => (
+                    <button key={m} type="button" onClick={() => setCameraMode(m)} className={`py-2 px-2 rounded-lg text-xs font-medium ${cameraMode === m ? 'bg-amber-500 text-slate-950 font-semibold' : 'bg-white/10 text-white'}`}>
+                      {CAMERA_MODE_LABELS[m]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="text-xs text-slate-300 mb-1.5 flex items-center gap-1"><CloudRain className="w-3.5 h-3.5 text-sky-400" />Weather</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {weathers.map((w) => (
+                      <button key={w} type="button" onClick={() => gameActions.setWeatherNow?.(w)} className={`py-1.5 rounded text-[10px] font-semibold capitalize ${weather === w ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-white'}`}>{w.replace('_', ' ')}</button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-300 mb-1.5 flex items-center gap-1"><Sun className="w-3.5 h-3.5 text-amber-400" />Time</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[{ l: 'Day', h: 10 }, { l: 'Eve', h: 17.6 }, { l: 'Night', h: 21.5 }].map((p) => (
+                      <button key={p.l} type="button" onClick={() => gameActions.setTimeNow?.(p.h)} className={`py-1.5 rounded text-[11px] font-semibold ${Math.abs(timeOfDay - p.h) < 1.5 ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-white'}`}>{p.l}</button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex-1">
+                <div className="text-xs text-slate-300 mb-1.5">Subtitle Language</div>
+                <div className="grid grid-cols-3 gap-1">
+                  {langs.map((l) => (
+                    <button key={l.id} type="button" onClick={() => apply({ language: l.id })} className={`py-1.5 rounded text-[11px] font-semibold ${settings.language === l.id ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-white'}`}>{l.label}</button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+                <span className="text-[11px] font-semibold text-slate-300">Install &amp; Android APK Export</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <PWAInstallButton compact />
+                  <AndroidExportButton compact />
+                </div>
+              </div>
+            </>
+          )}
+
+          {tab === 'ui' && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-slate-300">Show or hide individual interface panels (saved automatically):</p>
+                <button
+                  type="button"
+                  onClick={() => resetUiVisibility()}
+                  className="rounded-lg bg-sky-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-sky-500 whitespace-nowrap"
+                >
+                  Reset UI Layout
                 </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <div className="text-xs text-slate-300 mb-1.5 flex items-center gap-1"><CloudRain className="w-3.5 h-3.5 text-sky-400" />Weather</div>
-              <div className="grid grid-cols-3 gap-1">
-                {weathers.map((w) => (
-                  <button key={w} type="button" onClick={() => gameActions.setWeatherNow?.(w)} className={`py-1.5 rounded text-[10px] font-semibold capitalize ${weather === w ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-white'}`}>{w.replace('_', ' ')}</button>
-                ))}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {uiToggleList.map((item) => {
+                  const on = settings.uiVisibility[item.key];
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => updateUiVisibility({ [item.key]: !on })}
+                      className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                        on
+                          ? 'border-emerald-400/50 bg-emerald-950/50 text-emerald-100'
+                          : 'border-white/10 bg-white/5 text-slate-400'
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-black ${on ? 'bg-emerald-500 text-slate-950' : 'bg-zinc-700 text-zinc-200'}`}>
+                        {on ? 'SHOW' : 'HIDE'}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-            <div>
-              <div className="text-xs text-slate-300 mb-1.5 flex items-center gap-1"><Sun className="w-3.5 h-3.5 text-amber-400" />Time</div>
-              <div className="grid grid-cols-3 gap-1">
-                {[{ l: 'Day', h: 10 }, { l: 'Eve', h: 17.6 }, { l: 'Night', h: 21.5 }].map((p) => (
-                  <button key={p.l} type="button" onClick={() => gameActions.setTimeNow?.(p.h)} className={`py-1.5 rounded text-[11px] font-semibold ${Math.abs(timeOfDay - p.h) < 1.5 ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-white'}`}>{p.l}</button>
-                ))}
+          )}
+
+          {tab === 'driving' && (
+            <div className="space-y-3.5">
+              <div>
+                <div className="text-xs text-slate-300 mb-1.5">Steering Mode</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    ['wheel', 'Steering Wheel'],
+                    ['buttons', 'Arrow Buttons'],
+                    ['tilt', 'Tilt Phone'],
+                  ] as const).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => updateDrivingSettings({ controlMode: mode })}
+                      className={`rounded-lg py-2 text-xs font-bold ${
+                        settings.driving.controlMode === mode
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'bg-white/10 text-slate-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs text-slate-300 mb-1.5">Transmission</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    ['auto', 'Automatic'],
+                    ['manual', 'Manual (G-/G+)'],
+                  ] as const).map(([tr, label]) => (
+                    <button
+                      key={tr}
+                      type="button"
+                      onClick={() => updateDrivingSettings({ transmission: tr })}
+                      className={`rounded-lg py-2 text-xs font-bold ${
+                        settings.driving.transmission === tr
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'bg-white/10 text-slate-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs text-slate-300 mb-1.5">Brake / Accelerator Layout</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    ['right', 'Brake Left · Gas Right'],
+                    ['swapped', 'Gas Left · Brake Right'],
+                  ] as const).map(([pos, label]) => (
+                    <button
+                      key={pos}
+                      type="button"
+                      onClick={() => updateDrivingSettings({ brakePosition: pos, throttlePosition: pos })}
+                      className={`rounded-lg py-2 text-xs font-bold ${
+                        settings.driving.brakePosition === pos
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'bg-white/10 text-slate-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs text-slate-300 mb-1">
+                  <span>Steering Sensitivity</span>
+                  <span className="font-mono tabular-nums">{settings.driving.steeringSensitivity.toFixed(1)}x</span>
+                </div>
+                <input type="range" min={0.5} max={2.0} step={0.1} value={settings.driving.steeringSensitivity} onChange={(e) => updateDrivingSettings({ steeringSensitivity: parseFloat(e.target.value) })} className="w-full accent-amber-500" />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs text-slate-300 mb-1">
+                  <span>Steering Wheel Size</span>
+                  <span className="font-mono tabular-nums">{Math.round(settings.driving.wheelSize * 100)}%</span>
+                </div>
+                <input type="range" min={0.8} max={1.3} step={0.05} value={settings.driving.wheelSize} onChange={(e) => updateDrivingSettings({ wheelSize: parseFloat(e.target.value) })} className="w-full accent-amber-500" />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs text-slate-300 mb-1">
+                  <span>Pedal &amp; Button Size</span>
+                  <span className="font-mono tabular-nums">{Math.round(settings.driving.buttonSize * 100)}%</span>
+                </div>
+                <input type="range" min={0.8} max={1.3} step={0.05} value={settings.driving.buttonSize} onChange={(e) => updateDrivingSettings({ buttonSize: parseFloat(e.target.value) })} className="w-full accent-amber-500" />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs text-slate-300 mb-1">
+                  <span>Chase Camera Distance</span>
+                  <span className="font-mono tabular-nums">{settings.driving.cameraDistance.toFixed(2)}x</span>
+                </div>
+                <input type="range" min={0.75} max={1.4} step={0.05} value={settings.driving.cameraDistance} onChange={(e) => updateDrivingSettings({ cameraDistance: parseFloat(e.target.value) })} className="w-full accent-amber-500" />
               </div>
             </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="flex-1">
-              <div className="text-xs text-slate-300 mb-1.5">Subtitle Language</div>
-              <div className="grid grid-cols-3 gap-1">
-                {langs.map((l) => (
-                  <button key={l.id} type="button" onClick={() => apply({ language: l.id })} className={`py-1.5 rounded text-[11px] font-semibold ${settings.language === l.id ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-white'}`}>{l.label}</button>
-                ))}
-              </div>
-            </div>
-            <div className="flex items-end">
-              <button type="button" onClick={() => apply({ controlsVisible: !settings.controlsVisible })} className="py-2 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white whitespace-nowrap">
-                Touch: {settings.controlsVisible ? 'Shown' : 'Hidden'}
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
-            <span className="text-[11px] font-semibold text-slate-300">Install &amp; Android APK Export</span>
-            <div className="flex flex-wrap items-center gap-2">
-              <PWAInstallButton compact />
-              <AndroidExportButton compact />
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

@@ -30,7 +30,9 @@ export class CameraController {
     sensitivity: number,
     physics: PhysicsWorld,
     dt: number,
-    cockpitOffset?: THREE.Vector3
+    cockpitOffset?: THREE.Vector3,
+    cameraDistance = 1.0,
+    rearView = false
   ) {
     if (mode !== this.lastMode) {
       if (this.lastMode === 3) {
@@ -98,18 +100,18 @@ export class CameraController {
 
     let dist = 5.4;
     let heightOff = 2.4;
-    let useYaw = this.yaw;
+    let useYaw = rearView ? this.yaw + Math.PI : this.yaw;
 
     if (mode === 0) {
-      dist = inVehicle ? 7.4 : 4.8;
+      dist = (inVehicle ? 7.4 : 4.8) * cameraDistance;
       heightOff = inVehicle ? 3.2 : 2.1;
     } else if (mode === 1) {
-      dist = inVehicle ? 11.8 : 8.8;
+      dist = (inVehicle ? 11.8 : 8.8) * cameraDistance;
       heightOff = inVehicle ? 5.2 : 4.0;
     } else if (mode === 3) {
       this.orbitTimer += dt * 0.42;
       useYaw = this.yaw + this.orbitTimer;
-      dist = inVehicle ? 10.6 : 7.6;
+      dist = (inVehicle ? 10.6 : 7.6) * cameraDistance;
       heightOff = inVehicle ? 4.2 : 3.2;
     }
 

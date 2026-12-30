@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { JHARKHAND_DISTRICTS_24 } from '../city/Districts24';
 import {
   Camera,
   Car,
@@ -563,114 +564,316 @@ export const CameraAndDroneHUD: React.FC = () => {
   const droneAltitude = useGameStore((s) => s.droneAltitude);
   const droneBattery = useGameStore((s) => s.droneBattery);
   const droneSignal = useGameStore((s) => s.droneSignal);
+  const droneOverviewActive = useGameStore((s) => s.droneOverviewActive);
+  const showDroneHud = useGameStore((s) => s.settings.uiVisibility.droneHud);
+  const setOverlay = useGameStore((s) => s.setOverlay);
   const phoneCameraActive = useGameStore((s) => s.phoneCameraActive);
   const phoneCameraFacing = useGameStore((s) => s.phoneCameraFacing);
   const phoneCameraZoom = useGameStore((s) => s.phoneCameraZoom);
   const recordingVideo = useGameStore((s) => s.recordingVideo);
   const locationName = useGameStore((s) => s.locationName);
 
+  const [selectedDistrictId, setSelectedDistrictId] = useState<string | null>(null);
+  const [districtPickerOpen, setDistrictPickerOpen] = useState(false);
+
+  const touchState = useRef<{
+    active: boolean;
+    x: number;
+    y: number;
+    pinchDist: number | null;
+  }>({ active: false, x: 0, y: 0, pinchDist: null });
+
+  const selectedDistrict = useMemo(
+    () => JHARKHAND_DISTRICTS_24.find((d) => d.id === selectedDistrictId) ?? null,
+    [selectedDistrictId]
+  );
+
   if (droneActive) {
     return (
-      <div className="pointer-events-none fixed inset-0 z-40 flex flex-col justify-between p-4">
-        <div className="flex items-center justify-between">
-          <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-cyan-400/50 bg-slate-950/85 px-3 py-1.5 text-xs font-bold text-cyan-300">
-            <Radio className="h-4 w-4" />
-            <span>DRONE LIVE</span>
-            <span className="text-white">ALT {droneAltitude}m</span>
-            <span className="text-emerald-400">BAT {droneBattery}%</span>
-            <span className="text-amber-300">SIG {droneSignal}%</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => gameActions.stopDrone?.()}
-            className="pointer-events-auto rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-black text-white shadow"
-          >
-            RETURN DRONE
-          </button>
-        </div>
+      <div className="pointer-events-none fixed inset-0 z-40 flex flex-col justify-between p-3 sm:p-4">
+        {/* Full-screen gesture layer: 1-finger swipe yaw/pitch, 2-finger pinch zoom */}
+        <div
+          className="pointer-events-auto fixed inset-0 touch-none"
+          aria-label="Drone touch camera surface"
+          onTouchStart={(e) => {
+            if (e.touches.length === 2) {
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              touchState.current.pinchDist = Math.hypot(dx, dy);
+              touchState.current.active = false;
+            } else if (e.touches.length === 1) {
+              touchState.current.active = true;
+              touchState.current.x = e.touches[0].clientX;
+              touchState.current.y = e.touches[0].clientY;
+              touchState.current.pinchDist = null;
+            }
+          }}
+          onTouchMove={(e) => {
+            if (e.touches.length === 2) {
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              const dist = Math.hypot(dx, dy);
+              if (touchState.current.pinchDist !== null) {
+                liveInput.droneZoomDelta += (dist - touchState.current.pinchDist) * 0.0045;
+              }
+              touchState.current.pinchDist = dist;
+            } else if (e.touches.length === 1 && touchState.current.active) {
+              const dx = e.touches[0].clientX - touchState.current.x;
+              const dy = e.touches[0].clientY - touchState.current.y;
+              touchState.current.x = e.touches[0].clientX;
+              touchState.current.y = e.touches[0].clientY;
+              liveInput.droneYawDelta += dx;
+              liveInput.dronePitchDelta += dy;
+            }
+          }}
+          onTouchEnd={() => {
+            touchState.current.active = false;
+            touchState.current.pinchDist = null;
+          }}
+          onPointerDown={(e) => {
+            if (e.pointerType === 'mouse') {
+              touchState.current.active = true;
+              touchState.current.x = e.clientX;
+              touchState.current.y = e.clientY;
+            }
+          }}
+          onPointerMove={(e) => {
+            if (e.pointerType === 'mouse' && touchState.current.active) {
+              liveInput.droneYawDelta += e.clientX - touchState.current.x;
+              liveInput.dronePitchDelta += e.clientY - touchState.current.y;
+              touchState.current.x = e.clientX;
+              touchState.current.y = e.clientY;
+            }
+          }}
+          onPointerUp={() => {
+            touchState.current.active = false;
+          }}
+          onWheel={(e) => {
+            liveInput.droneZoomDelta += -e.deltaY * 0.0012;
+          }}
+        />
 
-        <div className="flex items-end justify-between">
-          {/* Touch Drone Flight Pad */}
-          <div className="pointer-events-auto grid grid-cols-3 gap-1.5 rounded-2xl border border-white/15 bg-black/55 p-2">
-            <div />
-            <button
-              type="button"
-              onPointerDown={() => (liveInput.droneY = 1)}
-              onPointerUp={() => (liveInput.droneY = 0)}
-              onPointerLeave={() => (liveInput.droneY = 0)}
-              className="h-10 w-10 rounded-lg bg-white/15 text-xs font-black text-white"
-            >
-              FWD
-            </button>
-            <div />
-            <button
-              type="button"
-              onPointerDown={() => (liveInput.droneX = -1)}
-              onPointerUp={() => (liveInput.droneX = 0)}
-              onPointerLeave={() => (liveInput.droneX = 0)}
-              className="h-10 w-10 rounded-lg bg-white/15 text-xs font-black text-white"
-            >
-              L
-            </button>
-            <button
-              type="button"
-              onPointerDown={() => (liveInput.droneY = -1)}
-              onPointerUp={() => (liveInput.droneY = 0)}
-              onPointerLeave={() => (liveInput.droneY = 0)}
-              className="h-10 w-10 rounded-lg bg-white/15 text-xs font-black text-white"
-            >
-              BCK
-            </button>
-            <button
-              type="button"
-              onPointerDown={() => (liveInput.droneX = 1)}
-              onPointerUp={() => (liveInput.droneX = 0)}
-              onPointerLeave={() => (liveInput.droneX = 0)}
-              className="h-10 w-10 rounded-lg bg-white/15 text-xs font-black text-white"
-            >
-              R
-            </button>
-          </div>
+        {/* Top bar */}
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+          {showDroneHud && (
+            <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border border-cyan-400/50 bg-slate-950/85 px-3 py-1.5 text-[11px] font-bold text-cyan-300">
+              <Radio className="h-3.5 w-3.5" />
+              <span>DRONE 360°</span>
+              <span className="text-white">ALT {droneAltitude}m</span>
+              <span className="text-emerald-400">BAT {droneBattery}%</span>
+              <span className="text-amber-300">SIG {droneSignal}%</span>
+            </div>
+          )}
 
-          {/* Shutter + Video + Altitude */}
-          <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-white/15 bg-black/65 px-3 py-2">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onPointerDown={() => (liveInput.droneAlt = 1)}
-              onPointerUp={() => (liveInput.droneAlt = 0)}
-              onPointerLeave={() => (liveInput.droneAlt = 0)}
-              className="rounded-lg bg-white/15 px-3 py-2 text-xs font-bold text-white"
-            >
-              UP
-            </button>
-            <button
-              type="button"
-              onPointerDown={() => (liveInput.droneAlt = -1)}
-              onPointerUp={() => (liveInput.droneAlt = 0)}
-              onPointerLeave={() => (liveInput.droneAlt = 0)}
-              className="rounded-lg bg-white/15 px-3 py-2 text-xs font-bold text-white"
-            >
-              DN
-            </button>
-            <button
-              type="button"
-              onClick={() => gameActions.captureGamePhoto?.('drone')}
-              className="flex h-12 w-12 items-center justify-center rounded-full border-4 border-white bg-cyan-500 text-black"
-              aria-label="Capture Drone Photo"
-            >
-              <Camera className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => gameActions.toggleVideoRecording?.('drone')}
-              className={`rounded-full px-3 py-2 text-xs font-black ${
-                recordingVideo ? 'bg-rose-600 text-white' : 'bg-white/20 text-white'
+              onClick={() => {
+                const next = !districtPickerOpen;
+                setDistrictPickerOpen(next);
+                gameActions.setDroneOverview?.(next);
+              }}
+              className={`rounded-xl px-2.5 py-1.5 text-[11px] font-black shadow ${
+                droneOverviewActive || districtPickerOpen
+                  ? 'bg-cyan-500 text-slate-950'
+                  : 'border border-white/20 bg-slate-950/85 text-white'
               }`}
             >
-              {recordingVideo ? 'STOP' : 'REC'}
+              24 Districts
+            </button>
+            <button
+              type="button"
+              onClick={() => gameActions.resetDroneView?.()}
+              className="rounded-xl border border-white/20 bg-slate-950/85 px-2.5 py-1.5 text-[11px] font-bold text-white"
+            >
+              Reset View
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                gameActions.stopDrone?.();
+                setOverlay('map');
+              }}
+              className="rounded-xl border border-amber-400/40 bg-slate-950/85 px-2.5 py-1.5 text-[11px] font-bold text-amber-300"
+            >
+              Full Map
+            </button>
+            <button
+              type="button"
+              onClick={() => gameActions.stopDrone?.()}
+              className="rounded-xl bg-rose-600 px-3 py-1.5 text-[11px] font-black text-white shadow"
+            >
+              EXIT DRONE
             </button>
           </div>
         </div>
+
+        {/* 24-District Aerial Drawer */}
+        {districtPickerOpen && (
+          <div className="pointer-events-auto relative z-10 mt-2 max-h-[42vh] w-full max-w-md overflow-y-auto rounded-2xl border border-cyan-400/40 bg-slate-950/92 p-3 text-white shadow-2xl">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="text-xs font-black tracking-wide text-cyan-300">
+                JHARKHAND 24 DISTRICTS — AERIAL FLY-TO
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDistrictPickerOpen(false);
+                  gameActions.setDroneOverview?.(true);
+                }}
+                className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200"
+              >
+                Back to Overview
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {JHARKHAND_DISTRICTS_24.map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedDistrictId(d.id);
+                    gameActions.flyDroneToDistrict?.(d.id);
+                  }}
+                  className={`rounded-lg border px-2 py-1 text-[10px] font-bold transition ${
+                    selectedDistrictId === d.id
+                      ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200'
+                      : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/15'
+                  }`}
+                >
+                  {d.name}
+                </button>
+              ))}
+            </div>
+            {selectedDistrict && (
+              <div className="mt-2.5 rounded-xl border border-white/10 bg-black/50 p-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-black text-amber-300">
+                      {selectedDistrict.name} · {selectedDistrict.hindiName}
+                    </div>
+                    <div className="text-[10px] text-slate-400">{selectedDistrict.division} Division</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      gameActions.stopDrone?.();
+                      gameActions.teleportPlayer?.(
+                        selectedDistrict.spawnX,
+                        selectedDistrict.spawnZ,
+                        selectedDistrict.spawnYaw
+                      );
+                    }}
+                    className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[10px] font-black text-white"
+                  >
+                    Enter District
+                  </button>
+                </div>
+                <p className="mt-1 text-[10px] text-slate-300">{selectedDistrict.description}</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Bottom controls */}
+        {showDroneHud && (
+          <div className="relative z-10 flex items-end justify-between gap-2">
+            {/* Touch Drone Flight Pad */}
+            <div className="pointer-events-auto grid grid-cols-3 gap-1.5 rounded-2xl border border-white/15 bg-black/60 p-2">
+              <div />
+              <button
+                type="button"
+                onPointerDown={() => (liveInput.droneY = 1)}
+                onPointerUp={() => (liveInput.droneY = 0)}
+                onPointerLeave={() => (liveInput.droneY = 0)}
+                className="h-9 w-9 rounded-lg bg-white/15 text-[10px] font-black text-white"
+              >
+                FWD
+              </button>
+              <div />
+              <button
+                type="button"
+                onPointerDown={() => (liveInput.droneX = -1)}
+                onPointerUp={() => (liveInput.droneX = 0)}
+                onPointerLeave={() => (liveInput.droneX = 0)}
+                className="h-9 w-9 rounded-lg bg-white/15 text-[10px] font-black text-white"
+              >
+                L
+              </button>
+              <button
+                type="button"
+                onPointerDown={() => (liveInput.droneY = -1)}
+                onPointerUp={() => (liveInput.droneY = 0)}
+                onPointerLeave={() => (liveInput.droneY = 0)}
+                className="h-9 w-9 rounded-lg bg-white/15 text-[10px] font-black text-white"
+              >
+                BCK
+              </button>
+              <button
+                type="button"
+                onPointerDown={() => (liveInput.droneX = 1)}
+                onPointerUp={() => (liveInput.droneX = 0)}
+                onPointerLeave={() => (liveInput.droneX = 0)}
+                className="h-9 w-9 rounded-lg bg-white/15 text-[10px] font-black text-white"
+              >
+                R
+              </button>
+            </div>
+
+            {/* Shutter + Video + Altitude + Zoom */}
+            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/15 bg-black/65 px-2.5 py-2">
+              <button
+                type="button"
+                onPointerDown={() => (liveInput.droneAlt = 1)}
+                onPointerUp={() => (liveInput.droneAlt = 0)}
+                onPointerLeave={() => (liveInput.droneAlt = 0)}
+                className="rounded-lg bg-white/15 px-2.5 py-2 text-[10px] font-bold text-white"
+              >
+                UP
+              </button>
+              <button
+                type="button"
+                onPointerDown={() => (liveInput.droneAlt = -1)}
+                onPointerUp={() => (liveInput.droneAlt = 0)}
+                onPointerLeave={() => (liveInput.droneAlt = 0)}
+                className="rounded-lg bg-white/15 px-2.5 py-2 text-[10px] font-bold text-white"
+              >
+                DN
+              </button>
+              <button
+                type="button"
+                onClick={() => (liveInput.droneZoomDelta += 0.25)}
+                className="rounded-lg bg-white/15 px-2 py-2 text-[10px] font-bold text-cyan-200"
+              >
+                +Z
+              </button>
+              <button
+                type="button"
+                onClick={() => (liveInput.droneZoomDelta -= 0.25)}
+                className="rounded-lg bg-white/15 px-2 py-2 text-[10px] font-bold text-cyan-200"
+              >
+                -Z
+              </button>
+              <button
+                type="button"
+                onClick={() => gameActions.captureGamePhoto?.('drone')}
+                className="flex h-11 w-11 items-center justify-center rounded-full border-4 border-white bg-cyan-500 text-black"
+                aria-label="Capture Drone Photo"
+              >
+                <Camera className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => gameActions.toggleVideoRecording?.('drone')}
+                className={`rounded-full px-3 py-2 text-[10px] font-black ${
+                  recordingVideo ? 'bg-rose-600 text-white' : 'bg-white/20 text-white'
+                }`}
+              >
+                {recordingVideo ? 'STOP' : 'REC'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

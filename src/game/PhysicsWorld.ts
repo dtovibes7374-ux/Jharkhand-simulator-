@@ -10,10 +10,10 @@ export interface BoxCollider {
 
 export class PhysicsWorld {
   public colliders: BoxCollider[] = [];
-  public minXBound = -520;
-  public worldBound = 2680;
-  public minZBound = -980;
-  public maxZBound = 1420;
+  public minXBound = -620;
+  public worldBound = 2860;
+  public minZBound = -1120;
+  public maxZBound = 1540;
   public riverXMin = -214; // Koel River west shoreline (Garhwa side)
   public riverXMax = -152; // Koel River east shoreline (Daltonganj side)
 

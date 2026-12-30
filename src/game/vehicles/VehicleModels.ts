@@ -736,15 +736,17 @@ export function buildVehicleModel(
     const isSports = meta.category === 'sports';
     const isSuper = meta.category === 'supercar';
     const isSedan = meta.category === 'sedan';
-    const isJeep = type === 'classic_jeep';
+    const isJeep = type === 'classic_jeep' || type === 'thar_black';
+    const isThar = type === 'thar_black';
+    const isScorpio = type === 'scorpio_s11' || type === 'scorpio_s12';
     const isRetro = type === 'vintage_classic' || type === 'retro_ambassador';
 
-    const len = isLuxury ? 5.05 : isSuv ? 4.65 : isSuper ? 4.65 : isSports ? 4.5 : isJeep ? 4.05 : isSedan ? 4.55 : isRetro ? 4.35 : 3.92;
-    const width = isSuper ? 2.08 : isSuv ? 2.02 : isSports ? 1.96 : isJeep ? 1.78 : 1.88;
-    const bodyH = isSuper ? 0.52 : isSports ? 0.56 : isSuv || isJeep ? 0.78 : 0.62;
-    const cabH = isSuper ? 0.44 : isSports ? 0.48 : isSuv || isJeep ? 0.78 : isRetro ? 0.64 : 0.56;
-    const groundY = isSuper ? 0.29 : isSports ? 0.34 : isSuv || isJeep ? 0.52 : 0.39;
-    const hoodLen = isSuper ? 1.38 : isSports ? 1.3 : isSedan || isRetro ? 1.28 : isSuv || isJeep ? 1.18 : 0.96;
+    const len = isLuxury ? 5.05 : isScorpio ? 4.72 : isSuv ? 4.65 : isSuper ? 4.65 : isSports ? 4.5 : isThar ? 4.18 : isJeep ? 4.05 : isSedan ? 4.55 : isRetro ? 4.35 : 3.92;
+    const width = isSuper ? 2.08 : isScorpio ? 2.04 : isSuv ? 2.02 : isSports ? 1.96 : isThar ? 1.92 : isJeep ? 1.78 : 1.88;
+    const bodyH = isSuper ? 0.52 : isSports ? 0.56 : isScorpio ? 0.84 : isSuv || isJeep ? 0.78 : 0.62;
+    const cabH = isSuper ? 0.44 : isSports ? 0.48 : isScorpio ? 0.82 : isSuv || isJeep ? 0.78 : isRetro ? 0.64 : 0.56;
+    const groundY = isSuper ? 0.29 : isSports ? 0.34 : isThar ? 0.58 : isSuv || isJeep ? 0.52 : 0.39;
+    const hoodLen = isSuper ? 1.38 : isSports ? 1.3 : isSedan || isRetro ? 1.28 : isThar ? 1.24 : isScorpio ? 1.22 : isSuv || isJeep ? 1.18 : 0.96;
     const trunkLen = isSuv || isJeep ? 0.52 : isSedan || isRetro ? 0.92 : isSuper ? 0.78 : 0.62;
     const cabLen = len - hoodLen - trunkLen;
     const cabCenterZ = (trunkLen - hoodLen) * 0.5;
@@ -752,7 +754,7 @@ export function buildVehicleModel(
     const cabRearZ = cabCenterZ - cabLen * 0.5;
     const beltY = groundY + bodyH;
     const roofY = beltY + cabH;
-    radius = isLuxury ? 2.45 : 2.25;
+    radius = isLuxury ? 2.45 : isScorpio ? 2.35 : 2.25;
 
     // Underbody chassis pan
     const floorPan = new THREE.Mesh(geo(new THREE.BoxGeometry(width - 0.1, 0.14, len - 0.12)), trimMat);
@@ -762,7 +764,7 @@ export function buildVehicleModel(
     // Sculpted aerodynamic hood & trunk volumes (smooth beveled edges — no sharp slabs!)
     const hoodMesh = new THREE.Mesh(geo(createRoundedPanel(width, bodyH, hoodLen + 0.12, 0.12)), bodyMat);
     hoodMesh.position.set(0, groundY + bodyH * 0.48, len * 0.5 - hoodLen * 0.5);
-    hoodMesh.rotation.x = isSuper ? 0.08 : 0.04;
+    hoodMesh.rotation.x = isSuper ? 0.08 : isScorpio || isThar ? 0.015 : 0.04;
     hoodMesh.castShadow = true;
     hoodMesh.receiveShadow = true;
 
@@ -771,6 +773,40 @@ export function buildVehicleModel(
     trunkMesh.castShadow = true;
     trunkMesh.receiveShadow = true;
     chassisGroup.add(hoodMesh, trunkMesh);
+
+    // Signature Mahindra SUV details: 7-slat chrome grille & rear-mounted spare tire for Thar/Scorpio
+    if (isScorpio || isThar) {
+      for (let s = -3; s <= 3; s++) {
+        const slat = new THREE.Mesh(
+          geo(new THREE.BoxGeometry(0.055, bodyH * 0.36, 0.08)),
+          isThar ? trimMat : chromeMat
+        );
+        slat.position.set(s * 0.125, groundY + bodyH * 0.48, len * 0.5 + 0.06);
+        chassisGroup.add(slat);
+      }
+      // Tailgate spare wheel on Thar Black
+      if (isThar) {
+        const spare = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.42, 0.42, 0.24, 14)), tireMat);
+        spare.rotation.x = Math.PI / 2;
+        spare.position.set(0, groundY + bodyH * 0.62, -len * 0.5 - 0.14);
+        chassisGroup.add(spare);
+        const hub = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.24, 0.24, 0.26, 12)), rimMat);
+        hub.rotation.x = Math.PI / 2;
+        hub.position.set(0, groundY + bodyH * 0.62, -len * 0.5 - 0.14);
+        chassisGroup.add(hub);
+      }
+      // Scorpio signature hood scoop & muscular roof rails
+      if (isScorpio) {
+        const scoop = new THREE.Mesh(geo(new THREE.BoxGeometry(0.68, 0.08, 0.58)), trimMat);
+        scoop.position.set(0, groundY + bodyH + 0.02, len * 0.5 - hoodLen * 0.48);
+        chassisGroup.add(scoop);
+        for (const sx of [-1, 1]) {
+          const rail = new THREE.Mesh(geo(new THREE.BoxGeometry(0.08, 0.08, cabLen * 0.82)), chromeMat);
+          rail.position.set(sx * (width * 0.36), roofY + 0.07, cabCenterZ);
+          chassisGroup.add(rail);
+        }
+      }
+    }
 
     // Subtle contoured wheel-arch flares over all 4 wheels
     const wheelRad = isSuv || isJeep ? 0.44 : isSuper ? 0.36 : 0.35;

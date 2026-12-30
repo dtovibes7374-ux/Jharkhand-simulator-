@@ -1,6 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigation, Route, X } from 'lucide-react';
 import { EW_ROADS, LANDMARKS, NS_ROADS, type LandmarkDef } from '../city/CityData';
+import { JHARKHAND_DISTRICTS_24, type JharkhandDistrictDef } from '../city/Districts24';
+import {
+  buildTurnByTurnSteps,
+  findAlternativeRoadPath,
+  findRoadPath,
+  polylineLength,
+  ROAD_GRAPH_EDGES,
+} from '../city/RoadGraph';
 import { gameActions, liveTelemetry, useGameStore } from '../GameState';
 
 export function MiniMap() {
@@ -246,17 +254,57 @@ export function FullMapModal() {
   const activeMissionTitle = useGameStore((s) => s.activeMissionTitle);
   const gpsRoute = useGameStore((s) => s.gpsRoute);
   const [selected, setSelected] = useState<LandmarkDef | null>(null);
+  const [selectedDistrict, setSelectedDistrict] = useState<JharkhandDistrictDef | null>(null);
   const [regionView, setRegionView] = useState<'all' | 'palamu' | 'ranchi' | 'east' | 'north' | 'jamshedpur'>('all');
+  const [mapTab, setMapTab] = useState<'map' | 'districts' | 'routes'>('map');
+  const [divisionFilter, setDivisionFilter] = useState<string>('ALL');
+  const [fastTravelTarget, setFastTravelTarget] = useState<{
+    name: string;
+    x: number;
+    z: number;
+    yaw?: number;
+  } | null>(null);
+
+  const [routeStartId, setRouteStartId] = useState<string>('__player__');
+  const [routeDestId, setRouteDestId] = useState<string>('ranchi');
+  const [useAltRoute, setUseAltRoute] = useState(false);
+
+  const builtRoute = useMemo(() => {
+    const startPt =
+      routeStartId === '__player__'
+        ? { x: liveTelemetry.playerX, z: liveTelemetry.playerZ, label: 'Current Location' }
+        : (() => {
+            const d = JHARKHAND_DISTRICTS_24.find((x) => x.id === routeStartId);
+            return d ? { x: d.spawnX, z: d.spawnZ, label: d.name } : { x: liveTelemetry.playerX, z: liveTelemetry.playerZ, label: 'Current Location' };
+          })();
+    const dest = JHARKHAND_DISTRICTS_24.find((x) => x.id === routeDestId) ?? JHARKHAND_DISTRICTS_24[0];
+    const primary = findRoadPath(startPt.x, startPt.z, dest.spawnX, dest.spawnZ);
+    const alt = findAlternativeRoadPath(startPt.x, startPt.z, dest.spawnX, dest.spawnZ);
+    const active = useAltRoute && alt ? alt : primary;
+    const lenM = Math.round(polylineLength(active));
+    const etaSec = Math.max(3, Math.round(lenM / 18));
+    return {
+      startLabel: startPt.label,
+      dest,
+      primary,
+      alt,
+      active,
+      lenM,
+      altLenM: alt ? Math.round(polylineLength(alt)) : null,
+      etaSec,
+      steps: buildTurnByTurnSteps(active),
+    };
+  }, [routeStartId, routeDestId, useAltRoute, overlay]);
 
   if (overlay !== 'map') return null;
 
   const bounds: Record<typeof regionView, [number, number, number, number]> = {
-    all: [-410, 2600, -900, 1340],
+    all: [-460, 2820, -1080, 1480],
     palamu: [-380, 420, -240, 840],
-    ranchi: [720, 1620, 20, 1080],
-    east: [1380, 2580, -880, -140],
-    north: [260, 1280, -680, 240],
-    jamshedpur: [1420, 2120, 860, 1320],
+    ranchi: [460, 1620, 20, 1280],
+    east: [1380, 2780, -1040, -140],
+    north: [260, 1780, -960, 240],
+    jamshedpur: [860, 2020, 860, 1440],
   };
   const [minX, maxX, minZ, maxZ] = bounds[regionView];
   const spanX = maxX - minX;
@@ -277,6 +325,15 @@ export function FullMapModal() {
   });
 
   const roadColor = '#64748b';
+  const divisions = ['ALL', 'Palamu', 'North Chotanagpur', 'South Chotanagpur', 'Santhal Pargana', 'Kolhan'];
+  const filteredDistricts =
+    divisionFilter === 'ALL'
+      ? JHARKHAND_DISTRICTS_24
+      : JHARKHAND_DISTRICTS_24.filter((d) => d.division === divisionFilter);
+
+  const openFastTravelConfirm = (name: string, x: number, z: number, yaw?: number) => {
+    setFastTravelTarget({ name, x, z, yaw });
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-5">
@@ -284,34 +341,40 @@ export function FullMapModal() {
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
           <div>
             <h2 className="font-display text-xl font-bold tracking-wide text-white">
-              Jharkhand Open World · 8-Region Map
+              Jharkhand Open World · 24 Districts
             </h2>
             <p className="text-xs text-slate-300">
-              Palamu · Latehar · Chatra · Hazaribagh · Ramgarh · Ranchi · Giridih · Deoghar · Dumka · Jamshedpur
+              All 24 districts connected by highway network · GPS Route Builder · Aerial Drone Fly-To
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             {([
-              ['all', 'All JH'],
-              ['palamu', 'Palamu/Latehar'],
-              ['north', 'Chatra/Hzb'],
-              ['ranchi', 'Ramgarh/Ranchi'],
-              ['east', 'Giridih/Deoghar/Dumka'],
-              ['jamshedpur', 'Jamshedpur'],
-            ] as const).map(([mode, label]) => (
+              ['map', 'Live Map'],
+              ['districts', '24 Districts'],
+              ['routes', 'Route Builder'],
+            ] as const).map(([id, label]) => (
               <button
-                key={mode}
+                key={id}
                 type="button"
-                onClick={() => setRegionView(mode)}
-                className={`rounded-md px-2 py-1 text-[10px] font-bold uppercase ${
-                  regionView === mode
-                    ? 'bg-amber-500 text-zinc-950'
-                    : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                onClick={() => setMapTab(id)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${
+                  mapTab === id ? 'bg-cyan-500 text-slate-950' : 'bg-white/10 text-slate-200 hover:bg-white/20'
                 }`}
               >
                 {label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                gameActions.startRace?.();
+                setOverlay('none');
+                setScreen('playing');
+              }}
+              className="rounded-md bg-amber-500 hover:bg-amber-400 px-2.5 py-1 text-[11px] font-black text-slate-950"
+            >
+              Ranchi Race
+            </button>
             {gpsRoute && (
               <button
                 type="button"
@@ -334,6 +397,226 @@ export function FullMapModal() {
             </button>
           </div>
         </div>
+
+        {mapTab === 'map' && (
+          <div className="flex flex-wrap items-center gap-1 border-b border-white/10 bg-black/25 px-4 py-1.5">
+            {([
+              ['all', 'All 24 JH'],
+              ['palamu', 'Palamu/Latehar'],
+              ['north', 'North / Coal'],
+              ['ranchi', 'Ranchi/South'],
+              ['east', 'Santhal Pargana'],
+              ['jamshedpur', 'Kolhan/JSR'],
+            ] as const).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setRegionView(mode)}
+                className={`rounded-md px-2 py-1 text-[10px] font-bold uppercase ${
+                  regionView === mode
+                    ? 'bg-amber-500 text-zinc-950'
+                    : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {mapTab === 'districts' ? (
+          <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#121a22]">
+            <div className="flex flex-wrap gap-1.5">
+              {divisions.map((div) => (
+                <button
+                  key={div}
+                  type="button"
+                  onClick={() => setDivisionFilter(div)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                    divisionFilter === div ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-slate-200'
+                  }`}
+                >
+                  {div}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {filteredDistricts.map((d) => {
+                const distKm = (Math.hypot(d.x - liveTelemetry.playerX, d.z - liveTelemetry.playerZ) / 1000).toFixed(2);
+                return (
+                  <div key={d.id} className="rounded-xl border border-white/10 bg-white/5 p-3 flex flex-col justify-between gap-2">
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-sm font-black text-white">{d.name}</div>
+                          <div className="font-hindi text-[11px] text-amber-300">{d.hindiName}</div>
+                        </div>
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-bold text-slate-200">
+                          {distKm} km
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-cyan-300 font-semibold mt-0.5">{d.division} Division</div>
+                      <p className="text-[11px] text-slate-300 mt-1 leading-snug">{d.description}</p>
+                      <div className="text-[10px] text-slate-400 mt-1">
+                        {d.landmarks.slice(0, 3).join(' · ')}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          gameActions.flyDroneToDistrict?.(d.id);
+                          setScreen('playing');
+                        }}
+                        className="rounded-md bg-cyan-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-cyan-500"
+                      >
+                        Fly Drone
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          gameActions.setGpsDestination?.(d.name, d.spawnX, d.spawnZ);
+                          setOverlay('none');
+                          setScreen('playing');
+                        }}
+                        className="rounded-md bg-sky-500 px-2.5 py-1 text-[10px] font-bold text-slate-950 hover:bg-sky-400"
+                      >
+                        Route GPS
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openFastTravelConfirm(d.name, d.spawnX, d.spawnZ, d.spawnYaw)}
+                        className="rounded-md bg-amber-500 px-2.5 py-1 text-[10px] font-bold text-slate-950 hover:bg-amber-400"
+                      >
+                        Fast Travel
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : mapTab === 'routes' ? (
+          <div className="flex-1 overflow-y-auto p-4 bg-[#121a22] space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Start Point</label>
+                <select
+                  value={routeStartId}
+                  onChange={(e) => setRouteStartId(e.target.value)}
+                  className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
+                >
+                  <option value="__player__">Current Player Location</option>
+                  {JHARKHAND_DISTRICTS_24.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} ({d.hindiName})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Destination District</label>
+                <select
+                  value={routeDestId}
+                  onChange={(e) => setRouteDestId(e.target.value)}
+                  className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
+                >
+                  {JHARKHAND_DISTRICTS_24.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} ({d.hindiName})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setUseAltRoute(false)}
+                className={`rounded-xl border p-3 text-left transition ${
+                  !useAltRoute ? 'border-sky-400 bg-sky-950/60' : 'border-white/10 bg-white/5'
+                }`}
+              >
+                <div className="text-xs font-black text-sky-300">Primary Route (Shortest Highway)</div>
+                <div className="text-sm font-mono font-bold text-white mt-0.5">
+                  {(polylineLength(builtRoute.primary) / 1000).toFixed(2)} km · ~{Math.max(3, Math.round(polylineLength(builtRoute.primary) / 18))}s
+                </div>
+              </button>
+              <button
+                type="button"
+                disabled={!builtRoute.alt}
+                onClick={() => setUseAltRoute(true)}
+                className={`rounded-xl border p-3 text-left transition disabled:opacity-45 ${
+                  useAltRoute && builtRoute.alt ? 'border-amber-400 bg-amber-950/50' : 'border-white/10 bg-white/5'
+                }`}
+              >
+                <div className="text-xs font-black text-amber-300">Alternative Route</div>
+                <div className="text-sm font-mono font-bold text-white mt-0.5">
+                  {builtRoute.altLenM !== null
+                    ? `${(builtRoute.altLenM / 1000).toFixed(2)} km · ~${Math.max(3, Math.round(builtRoute.altLenM / 18))}s`
+                    : 'Only one direct corridor'}
+                </div>
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-white/10 bg-black/40 p-3">
+              <div className="text-xs font-bold text-slate-200 mb-2">
+                Turn-by-Turn Preview ({builtRoute.startLabel} → {builtRoute.dest.name})
+              </div>
+              <ol className="space-y-1 text-xs text-slate-300 list-decimal list-inside">
+                {builtRoute.steps.map((st, idx) => (
+                  <li key={idx}>
+                    <span className="font-semibold text-white">{st.turn}:</span> {st.instruction}
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  gameActions.setCustomGpsRoute?.(
+                    builtRoute.dest.name,
+                    builtRoute.active,
+                    builtRoute.dest.spawnX,
+                    builtRoute.dest.spawnZ
+                  );
+                  setOverlay('none');
+                  setScreen('playing');
+                }}
+                className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-black text-slate-950 hover:bg-sky-400"
+              >
+                Start Navigation
+              </button>
+              {gpsRoute && (
+                <button
+                  type="button"
+                  onClick={() => gameActions.clearGpsRoute?.()}
+                  className="rounded-lg bg-rose-700 px-4 py-2 text-xs font-bold text-white hover:bg-rose-600"
+                >
+                  Cancel Active Route
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  openFastTravelConfirm(
+                    builtRoute.dest.name,
+                    builtRoute.dest.spawnX,
+                    builtRoute.dest.spawnZ,
+                    builtRoute.dest.spawnYaw
+                  )
+                }
+                className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-black text-slate-950 hover:bg-amber-400"
+              >
+                Fast Travel to {builtRoute.dest.name}
+              </button>
+            </div>
+          </div>
+        ) : (
+        <>
 
         <div className="relative flex-1 min-h-[300px] sm:min-h-[410px] bg-[#16202a] overflow-hidden">
           {/* SVG Roads, River, Highway, District Border & GPS Line */}
@@ -421,6 +704,19 @@ export function FullMapModal() {
             <circle cx={numPctX(920)} cy={numPctZ(-480)} r={1.8} fill="#06b6d4" fillOpacity={0.65} />
             <circle cx={numPctX(2400)} cy={numPctZ(-372)} r={2.2} fill="#0284c7" fillOpacity={0.65} />
             <circle cx={numPctX(1880)} cy={numPctZ(1020)} r={2.0} fill="#0ea5e9" fillOpacity={0.65} />
+            {/* Connected highway edges across all 24 districts */}
+            {ROAD_GRAPH_EDGES.map((edge, idx) => (
+              <line
+                key={`re_${idx}`}
+                x1={numPctX(edge.a.x)}
+                y1={numPctZ(edge.a.z)}
+                x2={numPctX(edge.b.x)}
+                y2={numPctZ(edge.b.z)}
+                stroke="#475569"
+                strokeOpacity={0.7}
+                strokeWidth={0.45}
+              />
+            ))}
 
             {/* Blue GPS road route polyline */}
             {liveTelemetry.gpsWaypoints.length >= 2 && (
@@ -516,11 +812,81 @@ export function FullMapModal() {
               </button>
             );
           })}
+          {/* All 24 District Pins */}
+          {JHARKHAND_DISTRICTS_24.map((d) => {
+            const xVal = numPctX(d.x);
+            const zVal = numPctZ(d.z);
+            if (xVal < -2 || xVal > 102 || zVal < -2 || zVal > 102) return null;
+            return (
+              <button
+                key={`dist_${d.id}`}
+                type="button"
+                onClick={() => {
+                  gameActions.playClick?.();
+                  setSelected(null);
+                  setSelectedDistrict(d);
+                }}
+                style={{ left: `${xVal}%`, top: `${zVal}%` }}
+                className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center cursor-pointer"
+              >
+                <span className="h-3 w-3 rounded-full border-2 border-cyan-200 bg-cyan-600 shadow" />
+                <span className="mt-0.5 rounded bg-slate-950/90 px-1 py-0.5 text-[8px] font-black text-cyan-200 whitespace-nowrap">
+                  {d.name}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Bottom Landmark Action Bar */}
+        {/* Bottom Landmark / District Action Bar */}
         <div className="px-4 py-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
-          {selected ? (
+          {selectedDistrict ? (
+            <>
+              <div>
+                <span className="font-bold text-cyan-300">{selectedDistrict.name}</span>{' '}
+                <span className="text-amber-300">({selectedDistrict.hindiName})</span>
+                <span className="ml-2 text-[10px] text-slate-400">{selectedDistrict.division}</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameActions.flyDroneToDistrict?.(selectedDistrict.id);
+                    setScreen('playing');
+                  }}
+                  className="rounded-md bg-cyan-600 px-3 py-1.5 font-bold text-white hover:bg-cyan-500"
+                >
+                  Fly Drone
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameActions.setGpsDestination?.(selectedDistrict.name, selectedDistrict.spawnX, selectedDistrict.spawnZ);
+                    setOverlay('none');
+                    setScreen('playing');
+                  }}
+                  className="flex items-center gap-1 rounded-md bg-sky-500 px-3 py-1.5 font-extrabold text-zinc-950 hover:bg-sky-400"
+                >
+                  <Route className="w-3.5 h-3.5" />
+                  Route GPS
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openFastTravelConfirm(
+                      selectedDistrict.name,
+                      selectedDistrict.spawnX,
+                      selectedDistrict.spawnZ,
+                      selectedDistrict.spawnYaw
+                    )
+                  }
+                  className="rounded-md bg-amber-500 px-3 py-1.5 font-extrabold text-zinc-950 hover:bg-amber-400"
+                >
+                  Fast Travel
+                </button>
+              </div>
+            </>
+          ) : selected ? (
             <>
               <div>
                 <span className="font-bold text-white">{selected.name}</span>{' '}
@@ -541,11 +907,7 @@ export function FullMapModal() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    gameActions.teleportPlayer?.(selected.x, selected.z);
-                    setOverlay('none');
-                    setScreen('playing');
-                  }}
+                  onClick={() => openFastTravelConfirm(selected.name, selected.x, selected.z)}
                   className="rounded-md bg-amber-500 px-3 py-1.5 font-extrabold text-zinc-950 hover:bg-amber-400"
                 >
                   Fast Travel
@@ -554,18 +916,70 @@ export function FullMapModal() {
             </>
           ) : (
             <div className="flex flex-wrap items-center gap-3 text-[11px]">
+              <span className="text-cyan-300">Cyan: 24 Districts</span>
+              <span>·</span>
               <span className="text-sky-300">Blue Line: GPS Route</span>
               <span>·</span>
               <span className="text-amber-300">Gold: DTO Vibes</span>
               <span>·</span>
               <span className="text-orange-300">Orange: Temples</span>
-              <span>·</span>
-              <span className="text-cyan-300">Cyan: Waterfalls</span>
-              <span>·</span>
-              <span className="text-violet-300">Violet: Future Sites</span>
             </div>
           )}
         </div>
+        </>
+        )}
+
+        {/* Fast Travel Confirmation Dialog */}
+        {fastTravelTarget && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4">
+            <div className="hud-surface-strong w-full max-w-sm rounded-2xl border border-amber-400/50 p-4 text-white shadow-2xl space-y-3">
+              <h3 className="text-base font-black text-amber-300">Confirm Fast Travel</h3>
+              <p className="text-xs text-slate-200">
+                Travel to <span className="font-bold text-white">{fastTravelTarget.name}</span>?
+              </p>
+              <div className="rounded-lg bg-white/5 border border-white/10 p-2.5 text-[11px] text-slate-300 space-y-1">
+                <div>
+                  Distance:{' '}
+                  <span className="font-mono font-bold text-cyan-300">
+                    {(
+                      Math.hypot(fastTravelTarget.x - liveTelemetry.playerX, fastTravelTarget.z - liveTelemetry.playerZ) /
+                      1000
+                    ).toFixed(2)}{' '}
+                    km
+                  </span>
+                </div>
+                <div>
+                  Safe Spawn:{' '}
+                  <span className="font-mono text-white">
+                    ({Math.round(fastTravelTarget.x)}, {Math.round(fastTravelTarget.z)})
+                  </span>
+                </div>
+                <div className="text-emerald-300">Your money, vehicles, and mission progress will be preserved.</div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFastTravelTarget(null)}
+                  className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameActions.teleportPlayer?.(fastTravelTarget.x, fastTravelTarget.z, fastTravelTarget.yaw);
+                    setFastTravelTarget(null);
+                    setOverlay('none');
+                    setScreen('playing');
+                  }}
+                  className="rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-400"
+                >
+                  Confirm Travel
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

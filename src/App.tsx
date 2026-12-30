@@ -24,6 +24,7 @@ import { HornShopModal, VehicleCustomModal } from './game/ui/VehicleCustomModal'
 import { AutoServiceModal, CarWashModal, HomeModal, JobsModal } from './game/ui/ServicesModals';
 import { CameraAndDroneHUD, SmartphoneModal } from './game/ui/SmartphoneModal';
 import { StoreModal } from './game/ui/StoreModal';
+import { CutsceneOverlay, StoryEpisodesModal } from './game/ui/StoryOverlay';
 import { OfflineIndicator } from './game/pwa/PWAInstallButton';
 
 declare global {
@@ -38,6 +39,7 @@ export default function App() {
   const shopOpen = useGameStore((s) => s.shopSession !== null);
   const droneActive = useGameStore((s) => s.droneActive);
   const phoneCameraActive = useGameStore((s) => s.phoneCameraActive);
+  const cutsceneActive = useGameStore((s) => Boolean(s.cutscene?.active));
 
   useEffect(() => {
     // Handles hardware back button in Android WebView and Escape key navigation.
@@ -105,11 +107,12 @@ export default function App() {
       {screen === 'login' && <LoginProfileModal />}
       {screen === 'loading' && <LoadingOverlay />}
 
-      {screen === 'playing' && overlay === 'none' && !shopOpen && !droneActive && !phoneCameraActive && (
+      {screen === 'playing' && overlay === 'none' && !shopOpen && !droneActive && !phoneCameraActive && !cutsceneActive && (
         <MobileControls />
       )}
-      {screen === 'playing' && (droneActive || phoneCameraActive) && <CameraAndDroneHUD />}
-      {!(droneActive || phoneCameraActive) && <GameHUD />}
+      {screen === 'playing' && !cutsceneActive && (droneActive || phoneCameraActive) && <CameraAndDroneHUD />}
+      {!cutsceneActive && !(droneActive || phoneCameraActive) && <GameHUD />}
+      {cutsceneActive && <CutsceneOverlay />}
       <DialogueSubtitle />
       <ShopDialogueModal />
 
@@ -131,6 +134,7 @@ export default function App() {
       {overlay === 'jobs' && <JobsModal />}
       {overlay === 'phone' && <SmartphoneModal />}
       {overlay === 'store' && <StoreModal />}
+      {overlay === 'story' && <StoryEpisodesModal />}
 
       <OfflineIndicator />
     </main>

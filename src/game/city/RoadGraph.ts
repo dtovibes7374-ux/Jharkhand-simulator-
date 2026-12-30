@@ -299,7 +299,84 @@ connect('jsr_jubilee', 'jsr_zoo');
 connect('jsr_zoo', 'jsr_dimna');
 connect('jsr_hw_mid', 'jsr_dimna');
 
+// ==================== COMPLETE 24-DISTRICT HIGHWAY INTERCONNECT ====================
+// Koderma (North)
+addNode('koderma_hub', 1180, -860);
+connect('hz_hill', 'koderma_hub');
+connect('parasnath_base', 'koderma_hub');
+
+// Bokaro & Dhanbad (Coal & Steel belt)
+addNode('bokaro_hub', 1390, 100);
+addNode('dhanbad_hub', 1680, -80);
+connect('patratu_dam_node', 'bokaro_hub');
+connect('ranchi_east', 'bokaro_hub');
+connect('bokaro_hub', 'dhanbad_hub');
+connect('parasnath_base', 'dhanbad_hub');
+
+// Jamtara, Godda, Pakur & Sahibganj (Santhal Pargana loop)
+addNode('jamtara_hub', 2140, -240);
+addNode('godda_hub', 2360, -860);
+addNode('pakur_hub', 2660, -620);
+addNode('sahibganj_hub', 2640, -940);
+connect('dhanbad_hub', 'jamtara_hub');
+connect('jamtara_hub', 'dumka_jct');
+connect('jamtara_hub', 'massanjore_dam');
+connect('baidyanath_dham', 'godda_hub');
+connect('godda_hub', 'sahibganj_hub');
+connect('godda_hub', 'pakur_hub');
+connect('sahibganj_hub', 'pakur_hub');
+connect('dumka_jct', 'pakur_hub');
+connect('massanjore_dam', 'pakur_hub');
+
+// Lohardaga, Gumla, Simdega & Khunti (South Chotanagpur)
+addNode('lohardaga_hub', 560, 490);
+addNode('gumla_hub', 420, 820);
+addNode('simdega_hub', 480, 1180);
+addNode('khunti_hub', 920, 960);
+connect('netarhat_center', 'lohardaga_hub');
+connect('ranchi_pin', 'lohardaga_hub');
+connect('lohardaga_hub', 'ranchi_jagannath');
+connect('lohardaga_hub', 'gumla_hub');
+connect('lodh_view', 'gumla_hub');
+connect('gumla_hub', 'simdega_hub');
+connect('gumla_hub', 'khunti_hub');
+connect('ranchi_jagannath', 'khunti_hub');
+connect('dassam_view', 'khunti_hub');
+
+// Seraikela-Kharsawan & West Singhbhum / Chaibasa (Kolhan)
+addNode('seraikela_hub', 1380, 1200);
+addNode('west_singhbhum_hub', 920, 1340);
+connect('khunti_hub', 'seraikela_hub');
+connect('dassam_view', 'seraikela_hub');
+connect('seraikela_hub', 'jsr_jubilee');
+connect('seraikela_hub', 'west_singhbhum_hub');
+connect('khunti_hub', 'west_singhbhum_hub');
+connect('simdega_hub', 'west_singhbhum_hub');
+
 export const ROAD_GRAPH_NODES: RoadNode[] = Object.values(NODES);
+
+export interface RoadEdge {
+  a: RoadNode;
+  b: RoadNode;
+}
+
+export const ROAD_GRAPH_EDGES: RoadEdge[] = (() => {
+  const seen = new Set<string>();
+  const edges: RoadEdge[] = [];
+  for (const node of ROAD_GRAPH_NODES) {
+    for (const nbId of node.neighbors) {
+      const key = node.id < nbId ? `${node.id}__${nbId}` : `${nbId}__${node.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (NODES[nbId]) edges.push({ a: node, b: NODES[nbId] });
+    }
+  }
+  return edges;
+})();
+
+function edgeKey(a: string, b: string): string {
+  return a < b ? `${a}__${b}` : `${b}__${a}`;
+}
 
 export function findNearestRoadNode(x: number, z: number): RoadNode {
   let best = ROAD_GRAPH_NODES[0];
@@ -314,23 +391,26 @@ export function findNearestRoadNode(x: number, z: number): RoadNode {
   return best;
 }
 
-export function findRoadPath(
+function runAStar(
   startX: number,
   startZ: number,
   destX: number,
-  destZ: number
-): { x: number; z: number }[] {
+  destZ: number,
+  penalizedEdges?: Set<string>
+): { pts: { x: number; z: number }[]; nodeIds: string[] } {
   const startNode = findNearestRoadNode(startX, startZ);
   const goalNode = findNearestRoadNode(destX, destZ);
 
   if (startNode.id === goalNode.id) {
-    return [
-      { x: startX, z: startZ },
-      { x: destX, z: destZ },
-    ];
+    return {
+      pts: [
+        { x: startX, z: startZ },
+        { x: destX, z: destZ },
+      ],
+      nodeIds: [startNode.id],
+    };
   }
 
-  // A* shortest path along road edges
   const open = new Set<string>([startNode.id]);
   const cameFrom = new Map<string, string>();
   const gScore = new Map<string, number>();
@@ -352,23 +432,29 @@ export function findRoadPath(
 
     if (curId === goalNode.id) {
       const chain: { x: number; z: number }[] = [];
+      const nodeIds: string[] = [];
       let trace: string | undefined = curId;
       while (trace) {
         const nd = NODES[trace];
         chain.push({ x: nd.x, z: nd.z });
+        nodeIds.push(trace);
         trace = cameFrom.get(trace);
       }
       chain.reverse();
-      // Attach exact start and destination points
-      const pts: { x: number; z: number }[] = [{ x: startX, z: startZ }, ...chain, { x: destX, z: destZ }];
-      return pts;
+      nodeIds.reverse();
+      return {
+        pts: [{ x: startX, z: startZ }, ...chain, { x: destX, z: destZ }],
+        nodeIds,
+      };
     }
 
     open.delete(curId);
     const cur = NODES[curId];
     for (const nbId of cur.neighbors) {
       const nb = NODES[nbId];
-      const tentativeG = (gScore.get(curId) ?? Infinity) + Math.hypot(nb.x - cur.x, nb.z - cur.z);
+      const baseCost = Math.hypot(nb.x - cur.x, nb.z - cur.z);
+      const mult = penalizedEdges?.has(edgeKey(curId, nbId)) ? 3.2 : 1.0;
+      const tentativeG = (gScore.get(curId) ?? Infinity) + baseCost * mult;
       if (tentativeG < (gScore.get(nbId) ?? Infinity)) {
         cameFrom.set(nbId, curId);
         gScore.set(nbId, tentativeG);
@@ -378,11 +464,119 @@ export function findRoadPath(
     }
   }
 
-  return [
-    { x: startX, z: startZ },
-    { x: destX, z: destZ },
-  ];
+  return {
+    pts: [
+      { x: startX, z: startZ },
+      { x: destX, z: destZ },
+    ],
+    nodeIds: [startNode.id, goalNode.id],
+  };
 }
+
+export function findRoadPath(
+  startX: number,
+  startZ: number,
+  destX: number,
+  destZ: number
+): { x: number; z: number }[] {
+  return runAStar(startX, startZ, destX, destZ).pts;
+}
+
+/**
+ * Finds an alternate road-network route by penalizing edges along the primary path.
+ * Returns null if no distinct alternative exists.
+ */
+export function findAlternativeRoadPath(
+  startX: number,
+  startZ: number,
+  destX: number,
+  destZ: number
+): { x: number; z: number }[] | null {
+  const primary = runAStar(startX, startZ, destX, destZ);
+  if (primary.nodeIds.length < 3) return null;
+  const penalty = new Set<string>();
+  for (let i = 0; i < primary.nodeIds.length - 1; i++) {
+    penalty.add(edgeKey(primary.nodeIds[i], primary.nodeIds[i + 1]));
+  }
+  const alt = runAStar(startX, startZ, destX, destZ, penalty);
+  const same =
+    alt.nodeIds.length === primary.nodeIds.length &&
+    alt.nodeIds.every((id, idx) => id === primary.nodeIds[idx]);
+  return same ? null : alt.pts;
+}
+
+export function polylineLength(pts: { x: number; z: number }[]): number {
+  let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    total += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
+  }
+  return total;
+}
+
+export function distanceToRoute(px: number, pz: number, pts: { x: number; z: number }[]): number {
+  if (pts.length < 2) return 0;
+  let best = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = pts[i].x;
+    const az = pts[i].z;
+    const bx = pts[i + 1].x;
+    const bz = pts[i + 1].z;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const lenSq = dx * dx + dz * dz;
+    let t = 0;
+    if (lenSq > 0.0001) {
+      t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+    }
+    const cx = ax + t * dx;
+    const cz = az + t * dz;
+    const d = Math.hypot(px - cx, pz - cz);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+export function buildTurnByTurnSteps(
+  waypoints: { x: number; z: number }[]
+): { instruction: string; distM: number; turn: TurnInstruction }[] {
+  const steps: { instruction: string; distM: number; turn: TurnInstruction }[] = [];
+  if (waypoints.length < 2) return steps;
+  for (let i = 0; i < waypoints.length - 1; i++) {
+    const segLen = Math.round(
+      Math.hypot(waypoints[i + 1].x - waypoints[i].x, waypoints[i + 1].z - waypoints[i].z)
+    );
+    if (segLen < 8 && i > 0 && i < waypoints.length - 2) continue;
+    let turn: TurnInstruction = 'STRAIGHT';
+    if (i < waypoints.length - 2) {
+      const a1 = Math.atan2(waypoints[i + 1].x - waypoints[i].x, waypoints[i + 1].z - waypoints[i].z);
+      const a2 = Math.atan2(
+        waypoints[i + 2].x - waypoints[i + 1].x,
+        waypoints[i + 2].z - waypoints[i + 1].z
+      );
+      let diff = a2 - a1;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) > 2.35) turn = 'U-TURN';
+      else if (diff > 0.45) turn = 'LEFT';
+      else if (diff < -0.45) turn = 'RIGHT';
+    } else {
+      turn = 'ARRIVED';
+    }
+    const instruction =
+      turn === 'ARRIVED'
+        ? `Continue ${segLen}m to destination`
+        : turn === 'LEFT'
+          ? `Drive ${segLen}m, then turn left`
+          : turn === 'RIGHT'
+            ? `Drive ${segLen}m, then turn right`
+            : turn === 'U-TURN'
+              ? `Drive ${segLen}m, then make a U-turn`
+              : `Continue straight ${segLen}m`;
+    steps.push({ instruction, distM: segLen, turn });
+  }
+  return steps.slice(0, 12);
+}
+
 
 export function computeRouteMetrics(
   waypoints: { x: number; z: number }[],

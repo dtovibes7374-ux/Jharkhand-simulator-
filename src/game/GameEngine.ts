@@ -37,8 +37,34 @@ import {
 import { buildChatraDistrict, type ChatraBuildResult } from './city/ChatraBuilder';
 import { buildPalamuNetarhatWorld, type PalamuNetarhatResult } from './city/PalamuNetarhatBuilder';
 import { buildJharkhandWorld, type JharkhandWorldResult } from './world/JharkhandWorldBuilder';
+import { buildJharkhandLandmarks24, type Landmarks24Result } from './world/JharkhandLandmarks24';
+import {
+  createSkyAndAtmosphere,
+  createTireDustSystem,
+  createWaterShaderMaterial,
+  type RealisticWaterShader,
+  type SkySystem,
+  type TireDustSystem,
+} from './world/AtmosphereAndShaders';
+import {
+  buildRanchiStadium,
+  RANCHI_STADIUM_ZONE,
+  type RanchiStadiumResult,
+} from './world/RanchiStadium';
+import {
+  buildJharkhandRailways,
+  type JharkhandRailwaysResult,
+} from './world/JharkhandRailways';
+import { CinematicCameraController } from './camera/CinematicCamera';
+import {
+  getEpisodeById,
+  INTRO_CINEMATIC_SHOTS,
+  SPEAKER_VOICE_PROFILE,
+  type StoryShot,
+} from './story/StoryCatalog';
+import { getDistrictById } from './city/Districts24';
 import { getStoreById, STORE_CATALOG } from './city/StoreCatalog';
-import { computeRouteMetrics, findRoadPath } from './city/RoadGraph';
+import { computeRouteMetrics, distanceToRoute, findRoadPath } from './city/RoadGraph';
 import { animateHuman, createArticulatedHuman, type ArticulatedHuman } from './player/PlayerMesh';
 import { CameraController } from './camera/CameraController';
 import { VEHICLE_CATALOG } from './vehicles/VehicleCatalog';
@@ -150,6 +176,42 @@ export class GameEngine {
   private chatra: ChatraBuildResult;
   private palamuWorld: PalamuNetarhatResult;
   private jharkhandWorld: JharkhandWorldResult;
+  private landmarks24: Landmarks24Result;
+  private skySystem: SkySystem;
+  private shaderWater: RealisticWaterShader;
+  private koelShaderMesh: THREE.Mesh;
+  private tireDust: TireDustSystem;
+  private stadium: RanchiStadiumResult;
+  private railways: JharkhandRailwaysResult;
+  private cinematicCam = new CinematicCameraController();
+  private activeCutscene: {
+    shots: StoryShot[];
+    title: string;
+    episodeId: string | null;
+    isIntro: boolean;
+    shotIndex: number;
+    shotTimer: number;
+    onDone?: () => void;
+    choicePrompt: string | null;
+    choices: { id: 'syndicate' | 'law'; label: string; hindiLabel: string; consequence: string; moneyDelta: number; xpGain: number; wantedDelta?: number }[];
+  } | null = null;
+  private raceRacers: {
+    id: string;
+    rig: VehicleRig;
+    t: number;
+    lane: number;
+    speed: number;
+    baseSpeed: number;
+    lap: number;
+  }[] = [];
+  private raceActive = false;
+  private raceLap = 1;
+  private raceTotalLaps = 3;
+  private raceCpIndex = 1;
+  private raceElapsed = 0;
+  private raceFinishedNotified = false;
+  private dustTimer = 0;
+  private sunDirWork = new THREE.Vector3(0.4, 0.7, 0.3).normalize();
   private chunkViewDist = 1400;
   private cameraCtrl = new CameraController();
 
@@ -196,7 +258,18 @@ export class GameEngine {
   private droneY = 16;
   private droneZ = 16;
   private droneYaw = 0;
+  private dronePitch = -0.35;
+  private droneZoom = 1.0;
+  private droneFlyTarget: { x: number; y: number; z: number; yaw: number; pitch: number } | null = null;
   private droneBattery = 100;
+  private manualGear = 1;
+  private chassisRoll = 0;
+  private chassisPitch = 0;
+  private lastSpeed = 0;
+  private lastOffRouteNotif = 0;
+  private customRouteActive = false;
+  private fpsAccum = 0;
+  private fpsFrames = 0;
   private taxiRig: VehicleRig | null = null;
   private taxiX = 0;
   private taxiZ = 0;
@@ -279,6 +352,24 @@ export class GameEngine {
     this.scene.add(this.palamuWorld.group);
     this.jharkhandWorld = buildJharkhandWorld(this.textures, this.physics, maxAniso);
     this.scene.add(this.jharkhandWorld.group);
+    this.landmarks24 = buildJharkhandLandmarks24(this.textures, this.physics, maxAniso);
+    this.scene.add(this.landmarks24.group);
+
+    // Phase 1 & 2 AAA Visual & Racing Systems
+    this.skySystem = createSkyAndAtmosphere();
+    this.scene.add(this.skySystem.mesh, this.skySystem.stars, this.skySystem.cloudLayer);
+    this.shaderWater = createWaterShaderMaterial(0x0c4a6e, 0x0ea5e9);
+    const koelGeo = new THREE.PlaneGeometry(66, 2200, 10, 48);
+    koelGeo.rotateX(-Math.PI / 2);
+    this.koelShaderMesh = new THREE.Mesh(koelGeo, this.shaderWater.material);
+    this.koelShaderMesh.position.set(-183, -0.04, 120);
+    this.scene.add(this.koelShaderMesh);
+    this.tireDust = createTireDustSystem(160);
+    this.scene.add(this.tireDust.points);
+    this.stadium = buildRanchiStadium(this.textures, this.physics, maxAniso);
+    this.scene.add(this.stadium.group);
+    this.railways = buildJharkhandRailways(this.textures, this.physics);
+    this.scene.add(this.railways.group);
 
     const store = useGameStore.getState();
     this.lastKnownLevel = store.level;
@@ -919,19 +1010,116 @@ export class GameEngine {
       this.droneY = py + 16;
       this.droneZ = pz + 10;
       this.droneYaw = this.playerYaw;
+      this.dronePitch = -0.35;
+      this.droneZoom = 1.0;
+      this.droneFlyTarget = null;
       this.droneBattery = 100;
+      useGameStore.getState().setDroneOverviewActive(false);
       useGameStore.getState().setDroneState({ droneActive: true, droneAltitude: 16, droneBattery: 100, droneSignal: 100 });
       useGameStore.getState().setOverlay('none');
-      useGameStore.getState().pushNotification('Drone Launched — Use controls to fly & capture!', 'success');
+      useGameStore.getState().pushNotification('Drone Launched — Swipe to rotate/tilt, pinch to zoom!', 'success');
+      useGameStore.getState().addConsoleLog('Drone launched');
       this.audio.playTaxiPing();
     };
 
     gameActions.stopDrone = () => {
+      this.droneFlyTarget = null;
+      useGameStore.getState().setDroneOverviewActive(false);
       useGameStore.getState().setDroneState({ droneActive: false, droneAltitude: 0 });
       this.camera.fov = this.baseFov;
       this.camera.updateProjectionMatrix();
       useGameStore.getState().pushNotification('Drone returned to player', 'info');
     };
+
+    gameActions.flyDroneToDistrict = (districtId) => {
+      const dist = getDistrictById(districtId);
+      if (!dist) return;
+      const s = useGameStore.getState();
+      if (!s.droneActive) {
+        s.setDroneState({ droneActive: true, droneAltitude: 65, droneBattery: 100, droneSignal: 100 });
+        s.setOverlay('none');
+      }
+      s.setDroneOverviewActive(false);
+      const gy = this.physics.groundHeightAt(dist.x, dist.z);
+      this.droneFlyTarget = { x: dist.x + 28, y: gy + 58, z: dist.z + 52, yaw: Math.PI - 0.35, pitch: -0.58 };
+      s.addConsoleLog(`Drone flying to ${dist.name}`);
+      s.pushNotification(`Drone flying to ${dist.name} (${dist.hindiName})`, 'info');
+    };
+
+    gameActions.resetDroneView = () => {
+      this.droneYaw = this.playerYaw;
+      this.dronePitch = -0.35;
+      this.droneZoom = 1.0;
+      this.droneFlyTarget = null;
+      this.camera.fov = this.baseFov;
+      this.camera.updateProjectionMatrix();
+      useGameStore.getState().setDroneOverviewActive(false);
+    };
+
+    gameActions.setDroneOverview = (enabled) => {
+      useGameStore.getState().setDroneOverviewActive(enabled);
+      if (enabled) {
+        this.droneFlyTarget = { x: 1120, y: 260, z: 980, yaw: Math.PI, pitch: -0.45 };
+        this.droneZoom = 0.85;
+      } else {
+        const px = this.activeVehicle ? this.activeVehicle.x : this.playerX;
+        const pz = this.activeVehicle ? this.activeVehicle.z : this.playerZ;
+        const py = this.physics.groundHeightAt(px, pz);
+        this.droneFlyTarget = { x: px, y: py + 18, z: pz + 16, yaw: this.playerYaw, pitch: -0.38 };
+        this.droneZoom = 1.0;
+      }
+    };
+
+    gameActions.setCustomGpsRoute = (name, waypoints, destX, destZ) => {
+      const px = this.activeVehicle ? this.activeVehicle.x : this.playerX;
+      const pz = this.activeVehicle ? this.activeVehicle.z : this.playerZ;
+      this.customRouteActive = true;
+      liveTelemetry.gpsWaypoints = waypoints;
+      liveTelemetry.gpsDestX = destX;
+      liveTelemetry.gpsDestZ = destZ;
+      liveTelemetry.gpsDestName = name;
+      this.updateGpsVisuals(waypoints, px, pz);
+      const metrics = computeRouteMetrics(waypoints, px, pz, this.playerYaw);
+      const speedEst = this.activeVehicle ? 18 : 6;
+      const etaSec = Math.max(2, Math.round(metrics.totalDist / speedEst));
+      liveTelemetry.gpsEtaSec = etaSec;
+      useGameStore.getState().setGpsRoute({
+        destName: name,
+        destX,
+        destZ,
+        remainingDist: metrics.totalDist,
+        totalDist: metrics.totalDist,
+        nextTurn: metrics.nextTurn,
+        nextTurnDist: metrics.nextTurnDist,
+        etaSec,
+      });
+      useGameStore.getState().addConsoleLog(`GPS route set: ${name}`);
+    };
+
+    gameActions.shiftManualGear = (dir) => {
+      this.manualGear = THREE.MathUtils.clamp(this.manualGear + dir, -1, 5);
+      liveTelemetry.manualGear = this.manualGear;
+      this.audio.playGearShift();
+    };
+
+    gameActions.toggleRearView = () => {
+      const next = !useGameStore.getState().rearViewActive;
+      useGameStore.getState().setRearViewActive(next);
+      liveTelemetry.rearViewActive = next;
+    };
+
+    gameActions.startRace = () => this.startStadiumRace();
+    gameActions.stopRace = () => this.stopStadiumRace();
+    gameActions.startStoryIntro = () => this.playStoryCutscene(INTRO_CINEMATIC_SHOTS, 'कोयला नगरी: राख और अंगारे', null, true);
+    gameActions.startStoryEpisode = (episodeId) => this.launchStoryEpisode(episodeId);
+    gameActions.watchEpisodeCutscene = (episodeId) => {
+      const ep = getEpisodeById(episodeId);
+      if (!ep) return;
+      this.playStoryCutscene(ep.shots, `EP ${ep.number}: ${ep.hindiTitle}`, ep.id, false);
+    };
+    gameActions.advanceCutsceneShot = () => this.nextCutsceneShot();
+    gameActions.skipCutscene = () => this.finishCutscene(true);
+    gameActions.selectStoryChoice = (choiceId) => this.applyStoryChoice(choiceId);
 
     gameActions.setPhoneCamera = (active, facing, zoom) => {
       const s = useGameStore.getState();
@@ -1734,11 +1922,25 @@ export class GameEngine {
     const dz = liveTelemetry.gpsDestZ;
     if (this.gpsRecalcTimer >= 0.45) {
       this.gpsRecalcTimer = 0;
-      const pts = findRoadPath(px, pz, dx, dz);
-      liveTelemetry.gpsWaypoints = pts;
-      const metrics = computeRouteMetrics(pts, px, pz, this.playerYaw);
+      // Check off-route deviation (>48m from active polyline)
+      const drift =
+        liveTelemetry.gpsWaypoints.length >= 2 ? distanceToRoute(px, pz, liveTelemetry.gpsWaypoints) : 0;
+      if (!this.customRouteActive || drift > 48) {
+        const pts = findRoadPath(px, pz, dx, dz);
+        liveTelemetry.gpsWaypoints = pts;
+        if (this.customRouteActive && drift > 48) {
+          this.customRouteActive = false;
+          if (Date.now() - this.lastOffRouteNotif > 8000) {
+            this.lastOffRouteNotif = Date.now();
+            useGameStore.getState().pushNotification('Off route — GPS route recalculated', 'info');
+            useGameStore.getState().addConsoleLog('GPS recalculated');
+          }
+        }
+      }
+      const metrics = computeRouteMetrics(liveTelemetry.gpsWaypoints, px, pz, this.playerYaw);
       if (metrics.nextTurn === 'ARRIVED' && !useGameStore.getState().activeJob) {
         this.clearGpsRoute();
+        this.customRouteActive = false;
         useGameStore.getState().pushNotification('You have arrived at your destination!', 'success');
         return;
       }
@@ -1835,7 +2037,27 @@ export class GameEngine {
       t.rig.headlightMat.emissiveIntensity = isNight || isRain ? 2.2 : 0.35;
     }
 
+    // Update GLSL sky dome, stars, volumetric FBM clouds & realistic shader water
+    this.sunDirWork.set(Math.cos(sunAngle), Math.max(0.08, Math.sin(sunAngle)), 0.35).normalize();
+    this.skySystem.update(
+      this.elapsed,
+      focusX,
+      focusZ,
+      this.sunDirWork,
+      dayFactor,
+      isRain ? (store.weather === 'heavy_rain' ? 1.0 : 0.72) : 0,
+      isCloudy ? 0.85 : 0
+    );
+    this.shaderWater.update(this.elapsed, this.sunDirWork, _workSky, this.fog.color, this.fog.density);
+
+    // Stadium floodlight towers ignite at dusk/night/rain
+    const floodIntensity = isNight ? 2.4 : isSunset || isRain ? 1.2 : 0.25;
+    for (const fm of this.stadium.floodlightMats) {
+      fm.emissiveIntensity = floodIntensity;
+    }
+
     // Slow clouds drift, showroom turntables, & Koel river shimmer
+    this.city.cloudsGroup.visible = false;
     this.city.cloudsGroup.rotation.y += dt * 0.008;
     for (const tt of this.city.showroomTurntables) {
       tt.rotation.y += dt * 0.48;
@@ -1989,6 +2211,12 @@ export class GameEngine {
       const dist = Math.hypot(focusX - ch.cx, focusZ - ch.cz);
       ch.group.visible = dist < this.chunkViewDist + ch.radius;
     }
+    for (const ch of this.landmarks24.chunks) {
+      const dist = Math.hypot(focusX - ch.cx, focusZ - ch.cz);
+      ch.group.visible = dist < this.chunkViewDist + ch.radius;
+    }
+    this.stadium.group.visible =
+      Math.hypot(focusX - this.stadium.cx, focusZ - this.stadium.cz) < this.chunkViewDist + this.stadium.radius;
 
     let maxWfProx = 0;
     for (const wf of WATERFALL_ZONES) {
@@ -1999,6 +2227,434 @@ export class GameEngine {
     }
     liveTelemetry.waterfallProximity = maxWfProx;
     this.audio.updateWaterfallAudio(store.screen === 'playing' ? maxWfProx : 0);
+  }
+
+  private startStadiumRace() {
+    this.audio.unlock();
+    this.clearInputs();
+    const store = useGameStore.getState();
+
+    // Ensure player is mounted in a drivable vehicle at the Start/Finish straight
+    if (!this.activeVehicle) {
+      const preferred =
+        this.vehicles.find((v) => v.type === 'scorpio_s12' || v.type === 'scorpio_s11' || v.type === 'suv' || v.type === 'sedan') ||
+        this.vehicles[0];
+      if (preferred) {
+        this.activeVehicle = preferred;
+        this.player.group.visible = false;
+        this.doorsOpen = false;
+        store.setDoorsOpen(false);
+      }
+    }
+    const pv = this.activeVehicle;
+    if (pv) {
+      const startPt = this.stadium.samplePoint(0.99, -2.5);
+      pv.x = startPt.x;
+      pv.z = startPt.z;
+      pv.yaw = startPt.yaw;
+      pv.speed = 0;
+      pv.fuel = Math.max(pv.fuel, pv.maxFuel * 0.8);
+      pv.rig.group.position.set(pv.x, 0, pv.z);
+      pv.rig.group.rotation.y = pv.yaw;
+      this.playerX = pv.x;
+      this.playerZ = pv.z;
+      this.playerYaw = pv.yaw;
+      this.cameraCtrl.resetYaw(pv.yaw);
+    }
+
+    // Clear previous AI racers if any
+    for (const r of this.raceRacers) {
+      this.scene.remove(r.rig.group);
+      r.rig.dispose();
+    }
+    this.raceRacers = [];
+
+    const aiConfigs: { type: VehicleType; lane: number; baseSpeed: number; color: number }[] = [
+      { type: 'scorpio_s12', lane: 2.5, baseSpeed: 29.5, color: 0xdc2626 },
+      { type: 'thar_black', lane: -5.5, baseSpeed: 27.2, color: 0x111827 },
+      { type: 'sedan', lane: 5.5, baseSpeed: 25.8, color: 0x2563eb },
+    ];
+    aiConfigs.forEach((cfg, idx) => {
+      const rig = buildVehicleModel(cfg.type, cfg.color);
+      const sp = this.stadium.samplePoint(0.992 - idx * 0.006, cfg.lane);
+      rig.group.position.set(sp.x, 0, sp.z);
+      rig.group.rotation.y = sp.yaw;
+      this.scene.add(rig.group);
+      this.raceRacers.push({
+        id: `ai_racer_${idx}`,
+        rig,
+        t: 0.992 - idx * 0.006,
+        lane: cfg.lane,
+        speed: 0,
+        baseSpeed: cfg.baseSpeed,
+        lap: 1,
+      });
+    });
+
+    this.raceActive = true;
+    this.raceLap = 1;
+    this.raceTotalLaps = 3;
+    this.raceCpIndex = 1;
+    this.raceElapsed = 0;
+    this.raceFinishedNotified = false;
+    this.stadium.checkpoints.forEach((cp, i) => {
+      cp.mesh.visible = i === 1;
+    });
+    store.setOverlay('none');
+    store.setRaceState({
+      active: true,
+      lap: 1,
+      totalLaps: 3,
+      position: 4,
+      totalRacers: 4,
+      elapsedSec: 0,
+      checkpoint: 1,
+      totalCheckpoints: this.stadium.checkpoints.length,
+      nextCpDist: 0,
+    });
+    this.audio.playTaxiPing();
+    store.addConsoleLog('Ranchi Speedway Race started (3 Laps)');
+    store.pushNotification('Ranchi Speedway Race Started! 3 Laps — Beat 3 AI Racers!', 'success');
+  }
+
+  private stopStadiumRace() {
+    this.raceActive = false;
+    for (const r of this.raceRacers) {
+      this.scene.remove(r.rig.group);
+      r.rig.dispose();
+    }
+    this.raceRacers = [];
+    for (const cp of this.stadium.checkpoints) cp.mesh.visible = false;
+    useGameStore.getState().setRaceState({ active: false });
+  }
+
+  private updateStadiumRace(dt: number) {
+    const store = useGameStore.getState();
+    const stadiumDist = Math.hypot(this.playerX - RANCHI_STADIUM_ZONE.x, this.playerZ - RANCHI_STADIUM_ZONE.z);
+    const stadiumProx = Math.max(0, 1 - stadiumDist / 280);
+    if (!this.raceActive) {
+      if (stadiumProx > 0.2) this.audio.updateSpatialDriftAndStadium(0, stadiumProx * 0.45, 0);
+      return;
+    }
+
+    this.raceElapsed += dt;
+    const len = this.stadium.trackLength;
+
+    // Move AI opponents cleanly along the spline circuit with subtle rubber-banding
+    for (const r of this.raceRacers) {
+      const targetSpd = r.baseSpeed + Math.sin(this.raceElapsed * 0.7 + r.lane) * 2.2;
+      r.speed = THREE.MathUtils.lerp(r.speed, targetSpd, Math.min(1, dt * 1.4));
+      const prevT = r.t;
+      r.t = (r.t + (r.speed * dt) / len) % 1;
+      if (prevT > 0.85 && r.t < 0.15) r.lap += 1;
+      const p = this.stadium.samplePoint(r.t, r.lane);
+      r.rig.group.position.set(p.x, 0, p.z);
+      r.rig.group.rotation.y = p.yaw;
+      for (const w of r.rig.wheels) w.rotation.x += r.speed * dt * 2.0;
+    }
+
+    // Track player checkpoint progress
+    const cp = this.stadium.checkpoints[this.raceCpIndex];
+    const cpDist = Math.hypot(this.playerX - cp.x, this.playerZ - cp.z);
+    if (cpDist < 20) {
+      cp.mesh.visible = false;
+      this.audio.playClick();
+      if (this.raceCpIndex === 0) {
+        if (this.raceLap >= this.raceTotalLaps) {
+          if (!this.raceFinishedNotified) {
+            this.raceFinishedNotified = true;
+            const pos = this.computeRacePosition();
+            const prize = pos === 1 ? 15000 : pos === 2 ? 8000 : pos === 3 ? 4000 : 1500;
+            const xp = pos === 1 ? 800 : pos === 2 ? 500 : 300;
+            store.addMoney(prize, `Ranchi Speedway (${pos === 1 ? '1st' : pos === 2 ? '2nd' : pos === 3 ? '3rd' : `${pos}th`})`);
+            store.addXp(xp);
+            if (pos === 1) store.unlockAchievement('ranchi_champion', 'Ranchi Speedway Champion');
+            this.audio.playChime('mission');
+            store.pushNotification(
+              `Race Finished! P${pos} · Time ${this.raceElapsed.toFixed(1)}s · +₹${prize.toLocaleString()}`,
+              'success'
+            );
+            this.stopStadiumRace();
+            return;
+          }
+        } else {
+          this.raceLap += 1;
+          store.pushNotification(`Lap ${this.raceLap} / ${this.raceTotalLaps}!`, 'info');
+        }
+      }
+      this.raceCpIndex = (this.raceCpIndex + 1) % this.stadium.checkpoints.length;
+      this.stadium.checkpoints[this.raceCpIndex].mesh.visible = true;
+    }
+
+    const pos = this.computeRacePosition();
+    this.audio.updateSpatialDriftAndStadium(0, Math.max(0.45, stadiumProx), 0);
+    store.setRaceState({
+      active: true,
+      lap: this.raceLap,
+      totalLaps: this.raceTotalLaps,
+      position: pos,
+      totalRacers: 1 + this.raceRacers.length,
+      elapsedSec: this.raceElapsed,
+      checkpoint: this.raceCpIndex,
+      totalCheckpoints: this.stadium.checkpoints.length,
+      nextCpDist: Math.round(cpDist),
+    });
+  }
+
+  private computeRacePosition(): number {
+    const totalCps = this.stadium.checkpoints.length;
+    const playerScore = (this.raceLap - 1) + ((this.raceCpIndex === 0 ? totalCps - 0.5 : this.raceCpIndex - 0.5) / totalCps);
+    let ahead = 0;
+    for (const r of this.raceRacers) {
+      const rScore = (r.lap - 1) + r.t;
+      if (rScore > playerScore) ahead += 1;
+    }
+    return 1 + ahead;
+  }
+
+  private playStoryCutscene(
+    shots: StoryShot[],
+    title: string,
+    episodeId: string | null,
+    isIntro: boolean,
+    onDone?: () => void,
+    choicePrompt: string | null = null,
+    choices: { id: 'syndicate' | 'law'; label: string; hindiLabel: string; consequence: string; moneyDelta: number; xpGain: number; wantedDelta?: number }[] = []
+  ) {
+    if (!shots.length) return;
+    this.audio.unlock();
+    this.clearInputs();
+    const store = useGameStore.getState();
+    store.setOverlay('none');
+    store.setScreen('playing');
+    this.activeCutscene = {
+      shots,
+      title,
+      episodeId,
+      isIntro,
+      shotIndex: 0,
+      shotTimer: 0,
+      onDone,
+      choicePrompt,
+      choices,
+    };
+    this.triggerShotMedia(shots[0]);
+    this.syncCutsceneStore();
+  }
+
+  private triggerShotMedia(shot: StoryShot) {
+    if (shot.sfx === 'train_horn') this.audio.playTrainHorn();
+    else if (shot.sfx === 'pa_chime') this.audio.playRailwayPAChime();
+    else if (shot.sfx === 'radio_squelch') this.audio.playRadioSquelch();
+    else if (shot.sfx === 'bass_hit') this.audio.playDramaticBassHit();
+
+    const prof = SPEAKER_VOICE_PROFILE[shot.role] || SPEAKER_VOICE_PROFILE.narrator;
+    this.audio.speakStoryLine(shot.hindi, prof.pitch, prof.rate, shot.audioAssetKey);
+  }
+
+  private syncCutsceneStore() {
+    const cs = this.activeCutscene;
+    if (!cs) {
+      useGameStore.getState().setCutscene(null);
+      return;
+    }
+    const shot = cs.shots[cs.shotIndex];
+    const isLast = cs.shotIndex >= cs.shots.length - 1;
+    const prof = SPEAKER_VOICE_PROFILE[shot.role] || SPEAKER_VOICE_PROFILE.narrator;
+    useGameStore.getState().setCutscene({
+      active: true,
+      title: cs.title,
+      episodeId: cs.episodeId,
+      shotIndex: cs.shotIndex,
+      totalShots: cs.shots.length,
+      speaker: shot.speaker,
+      role: shot.role,
+      badgeColor: prof.badgeColor,
+      hindi: shot.hindi,
+      english: shot.english,
+      progress01: Math.min(1, cs.shotTimer / Math.max(0.5, shot.durationSec)),
+      isIntro: cs.isIntro,
+      choicePrompt: isLast && cs.choices.length > 0 ? cs.choicePrompt : null,
+      choices: isLast && cs.choices.length > 0
+        ? cs.choices.map(({ id, label, hindiLabel, consequence }) => ({ id, label, hindiLabel, consequence }))
+        : [],
+    });
+  }
+
+  private nextCutsceneShot() {
+    const cs = this.activeCutscene;
+    if (!cs) return;
+    const isLast = cs.shotIndex >= cs.shots.length - 1;
+    if (isLast) {
+      if (cs.choices.length > 0) return; // Wait for player to pick Syndicate vs Law choice
+      this.finishCutscene(false);
+      return;
+    }
+    cs.shotIndex += 1;
+    cs.shotTimer = 0;
+    this.triggerShotMedia(cs.shots[cs.shotIndex]);
+    this.syncCutsceneStore();
+  }
+
+  private finishCutscene(skipped: boolean) {
+    const cs = this.activeCutscene;
+    if (!cs) return;
+    this.activeCutscene = null;
+    this.audio.stopStoryAudio();
+    this.camera.fov = this.baseFov;
+    this.camera.updateProjectionMatrix();
+    const store = useGameStore.getState();
+    store.setCutscene(null);
+    if (cs.isIntro) {
+      store.markIntroSeen();
+      if (!store.storyProgress.completedEpisodes.includes('ep1_last_train')) {
+        this.launchStoryEpisode('ep1_last_train', false);
+      }
+      store.pushNotification(
+        skipped ? 'Intro skipped — Episode 1 ready!' : 'Welcome to Koyla Nagari — Head to Daltonganj Station!',
+        'info'
+      );
+      return;
+    }
+    if (cs.onDone) cs.onDone();
+  }
+
+  private applyStoryChoice(choiceId: 'syndicate' | 'law') {
+    const cs = this.activeCutscene;
+    if (!cs) return;
+    const chosen = cs.choices.find((c) => c.id === choiceId);
+    const store = useGameStore.getState();
+    store.setStoryChoiceBranch(choiceId);
+    if (chosen) {
+      store.addMoney(chosen.moneyDelta, `Story Choice: ${chosen.label}`);
+      store.addXp(chosen.xpGain);
+      if (chosen.wantedDelta) store.setWantedLevel(Math.min(5, store.wantedLevel + chosen.wantedDelta));
+      store.pushNotification(
+        chosen.id === 'syndicate'
+          ? `Syndicate Path chosen (+₹${chosen.moneyDelta.toLocaleString()})`
+          : `STF Law Ally Path chosen (+₹${chosen.moneyDelta.toLocaleString()}, +${chosen.xpGain} XP)`,
+        'success'
+      );
+      store.addConsoleLog(`Story choice: ${chosen.id}`);
+    }
+    this.finishCutscene(false);
+  }
+
+  private launchStoryEpisode(episodeId: string, withIntroCutscene = false) {
+    const ep = getEpisodeById(episodeId);
+    if (!ep) return;
+    const store = useGameStore.getState();
+    store.setActiveStoryEpisode(ep.id);
+    store.setOverlay('none');
+    store.setScreen('playing');
+    this.setGpsDestination(ep.locationLabel, ep.targetX, ep.targetZ);
+    store.addConsoleLog(`Story Ep ${ep.number}: ${ep.title}`);
+    store.pushNotification(`EP ${ep.number}: ${ep.hindiTitle} — Follow GPS to ${ep.locationLabel}`, 'info');
+    if (withIntroCutscene) {
+      this.playStoryCutscene(ep.shots, `EP ${ep.number}: ${ep.hindiTitle}`, ep.id, false);
+    }
+  }
+
+  private updateStoryProgression(dt: number) {
+    const store = useGameStore.getState();
+    if (this.activeCutscene) {
+      const cs = this.activeCutscene;
+      const shot = cs.shots[cs.shotIndex];
+      const slow = shot.slowMo ? shot.slowMo : 1.0;
+      cs.shotTimer += dt * slow;
+      this.cinematicCam.updateShot(
+        this.camera,
+        shot,
+        cs.shotTimer / Math.max(0.5, shot.durationSec),
+        this.elapsed
+      );
+      this.syncCutsceneStore();
+      if (cs.shotTimer >= shot.durationSec) {
+        const isLast = cs.shotIndex >= cs.shots.length - 1;
+        if (!(isLast && cs.choices.length > 0)) {
+          this.nextCutsceneShot();
+        }
+      }
+      return;
+    }
+
+    // Check active Story Episode objective arrival
+    const epId = store.storyProgress.activeEpisodeId;
+    if (!epId) return;
+    const ep = getEpisodeById(epId);
+    if (!ep || store.storyProgress.completedEpisodes.includes(ep.id)) return;
+    const dist = Math.hypot(this.playerX - ep.targetX, this.playerZ - ep.targetZ);
+    if (dist < ep.targetRadius) {
+      if (ep.requireVehicle && !this.activeVehicle) return;
+
+      // Adapt Episode 6 finale line based on player's Syndicate vs Law choice
+      let shots = ep.shots;
+      if (ep.id === 'ep6_ranchi_reckoning') {
+        const branch = store.storyProgress.choiceBranch || 'law';
+        const tail: StoryShot =
+          branch === 'syndicate'
+            ? {
+                id: 'ep6_syn',
+                durationSec: 5.5,
+                camFrom: [1018, 5.5, 682],
+                camTo: [1032, 3.8, 676],
+                lookAt: [1030, 2.2, 664],
+                fov: 44,
+                sfx: 'bass_hit',
+                speaker: 'वीर सिंह (भैया)',
+                role: 'veer',
+                hindi: 'स्वागत है अर्जुन... आज से कोयला नगरी के हर ट्रैक और खदान पर हम दोनों का नाम लिखा जाएगा।',
+                english: 'Welcome, Arjun. From today, both our names rule every track and mine in Koyla Nagari.',
+                audioAssetKey: 'ep6/ending_syndicate.mp3',
+              }
+            : {
+                id: 'ep6_law',
+                durationSec: 5.5,
+                camFrom: [1018, 5.5, 682],
+                camTo: [1032, 3.8, 676],
+                lookAt: [1030, 2.2, 664],
+                fov: 44,
+                sfx: 'radio_squelch',
+                speaker: 'इंस्पेक्टर मीरा टोप्पो',
+                role: 'meera',
+                hindi: 'तुमने सच चुना अर्जुन... आज झारखंड की हर सुबह इस अमन और ईमानदारी को याद रखेगी।',
+                english: 'You chose the truth, Arjun. Every morning in Jharkhand will remember this victory.',
+                audioAssetKey: 'ep6/ending_law.mp3',
+              };
+        shots = [...ep.shots.slice(0, 1), tail];
+      }
+
+      const finishEp = () => {
+        store.completeStoryEpisode(ep.id);
+        store.addMoney(ep.rewardMoney, `Story Episode ${ep.number}: ${ep.title}`);
+        store.addXp(ep.rewardXp);
+        this.audio.playChime('mission');
+        store.pushNotification(
+          `EP ${ep.number} Complete! +₹${ep.rewardMoney.toLocaleString()} · +${ep.rewardXp} XP`,
+          'success'
+        );
+        if (ep.triggerRace) {
+          this.startStadiumRace();
+        } else if (ep.number < 6) {
+          const next = getEpisodeById(
+            ['ep1_last_train', 'ep2_basti_deal', 'ep3_barkakana_ambush', 'ep4_speedway_debt', 'ep5_dalma_witness', 'ep6_ranchi_reckoning'][ep.number]
+          );
+          if (next) this.launchStoryEpisode(next.id, false);
+        } else {
+          store.unlockAchievement('koyla_nagari_complete', 'Koyla Nagari: Season Complete');
+        }
+      };
+
+      this.playStoryCutscene(
+        shots,
+        `EP ${ep.number}: ${ep.hindiTitle}`,
+        ep.id,
+        false,
+        finishEp,
+        ep.endingChoicePrompt || null,
+        ep.endingChoices || []
+      );
+    }
   }
 
   private updateTrafficLights(dt: number) {
@@ -2121,32 +2777,58 @@ export class GameEngine {
     if (this.activeVehicle) {
       const v = this.activeVehicle;
       const meta = VEHICLE_CATALOG[v.type];
-      const steerInput = playing ? Math.max(-1, Math.min(1, liveInput.steer + inputX)) : 0;
+      const driving = store.settings.driving;
+      const steerSens = driving.steeringSensitivity || 1.0;
+      const mass = meta.mass ?? 1.25;
+      const grip = meta.grip ?? 0.94;
+      const rollFactor = meta.bodyRoll ?? 0.85;
+      const steerInput = playing ? Math.max(-1, Math.min(1, (liveInput.steer + inputX) * steerSens)) : 0;
       const throttle = playing ? Math.max(liveInput.throttle, inputY > 0 ? inputY : 0) : 0;
       const brake = playing ? Math.max(liveInput.brake, inputY < 0 ? -inputY : 0) : 0;
+      const handbrake = playing && (liveInput.handbrake || this.keys.has(' '));
 
-      const engineFactor = 0.68 + (v.engineHealth / 100) * 0.32;
+      const isManual = driving.transmission === 'manual';
+      const gearCapRatio = isManual
+        ? this.manualGear <= 0
+          ? 0.35
+          : [0.18, 0.28, 0.48, 0.68, 0.85, 1.0][Math.min(5, this.manualGear)]
+        : 1.0;
+      const engineFactor = (0.68 + (v.engineHealth / 100) * 0.32) * (1 / Math.sqrt(Math.max(0.85, mass * 0.85)));
+
       if (v.fuel > 0) {
-        if (throttle > 0.05) v.speed += meta.accel * engineFactor * throttle * dt;
+        if (throttle > 0.05 && (!isManual || this.manualGear > 0)) {
+          v.speed += meta.accel * engineFactor * throttle * dt;
+        } else if (throttle > 0.05 && isManual && this.manualGear === -1) {
+          v.speed -= meta.accel * 0.55 * throttle * dt;
+        }
         if (brake > 0.05) {
           if (v.speed > 0.8) {
             v.speed -= meta.brake * brake * dt;
             if (meta.isTruck && v.speed > 8 && Math.random() < dt * 2) this.audio.playAirBrake();
-          } else {
+          } else if (!isManual) {
             v.speed -= meta.accel * 0.55 * brake * dt;
           }
         }
       }
-      if (throttle < 0.05 && brake < 0.05) v.speed *= Math.max(0, 1 - dt * 1.9);
+      if (handbrake) {
+        v.speed *= Math.max(0, 1 - dt * 3.8);
+      } else if (throttle < 0.05 && brake < 0.05) {
+        v.speed *= Math.max(0, 1 - dt * 1.9);
+      }
 
-      v.speed = THREE.MathUtils.clamp(v.speed, -meta.maxSpeed * 0.35, meta.maxSpeed * engineFactor);
+      const maxForward = meta.maxSpeed * engineFactor * gearCapRatio;
+      v.speed = THREE.MathUtils.clamp(v.speed, -meta.maxSpeed * 0.35, maxForward);
       if (Math.abs(v.speed) < 0.04) v.speed = 0;
 
-      v.steerAngle = THREE.MathUtils.lerp(v.steerAngle, -steerInput * 0.48, Math.min(1, dt * 8));
+      // Speed-sensitive steering + handbrake drift yaw boost
+      const speedNorm = Math.min(1, Math.abs(v.speed) / Math.max(12, meta.maxSpeed));
+      const speedSensitiveLimit = THREE.MathUtils.lerp(0.52, 0.28, speedNorm);
+      v.steerAngle = THREE.MathUtils.lerp(v.steerAngle, -steerInput * speedSensitiveLimit, Math.min(1, dt * (handbrake ? 11 : 8)));
       if (Math.abs(v.speed) > 0.25) {
         const dirSign = v.speed >= 0 ? 1 : -1;
         const speedTurnFactor = Math.min(1, Math.abs(v.speed) / 6);
-        v.yaw += v.steerAngle * meta.turnSpeed * speedTurnFactor * dirSign * dt;
+        const driftMult = handbrake ? 1.48 / grip : 1.0 / Math.max(0.85, grip);
+        v.yaw += v.steerAngle * meta.turnSpeed * speedTurnFactor * driftMult * dirSign * dt;
       }
 
       const nx = v.x + Math.sin(v.yaw) * v.speed * dt;
@@ -2160,6 +2842,30 @@ export class GameEngine {
       v.x = resolved.x;
       v.z = resolved.z;
 
+      // Realistic chassis body roll (turns) & pitch squat/dive (accel/brake)
+      const accelRate = (v.speed - this.lastSpeed) / Math.max(0.008, dt);
+      this.lastSpeed = v.speed;
+      const targetRoll = THREE.MathUtils.clamp(-v.steerAngle * (v.speed / 22) * 0.14 * rollFactor, -0.095, 0.095);
+      const targetPitch = THREE.MathUtils.clamp(-accelRate * 0.0032 * rollFactor, -0.055, 0.055);
+      this.chassisRoll = THREE.MathUtils.damp(this.chassisRoll, targetRoll, 9, dt);
+      this.chassisPitch = THREE.MathUtils.damp(this.chassisPitch, targetPitch, 9, dt);
+
+      // Tire dust / drift smoke particles & spatial stereo screech
+      const isDrifting = (handbrake || Math.abs(v.steerAngle) > 0.24) && Math.abs(v.speed) > 9.5;
+      this.dustTimer -= dt;
+      if (isDrifting && this.dustTimer <= 0) {
+        this.dustTimer = 0.045;
+        const gy = this.physics.groundHeightAt(v.x, v.z);
+        const bx = v.x - Math.sin(v.yaw) * 1.4;
+        const bz = v.z - Math.cos(v.yaw) * 1.4;
+        const rx = Math.cos(v.yaw) * 0.78;
+        const rz = -Math.sin(v.yaw) * 0.78;
+        const smokeCol = handbrake ? 0xdbe2ea : 0xcab89d;
+        this.tireDust.emit(bx + rx, gy, bz + rz, smokeCol, handbrake ? 1.2 : 0.85);
+        this.tireDust.emit(bx - rx, gy, bz - rz, smokeCol, handbrake ? 1.2 : 0.85);
+        this.audio.updateSpatialDriftAndStadium(handbrake ? 0.9 : 0.45, 0, steerInput * 0.65);
+      }
+
       const absKmh = Math.abs(v.speed) * 3.6;
       if (absKmh > 2 && v.fuel > 0) {
         v.fuel = Math.max(0, v.fuel - meta.fuelBurn * dt * 0.32);
@@ -2170,8 +2876,25 @@ export class GameEngine {
       }
 
       // Compute gear & trigger shift sound
-      const gear =
-        v.speed < -0.5 ? 'R' : absKmh < 1 ? 'N' : absKmh < 22 ? '1' : absKmh < 42 ? '2' : absKmh < 65 ? '3' : absKmh < 92 ? '4' : '5';
+      const gear = isManual
+        ? this.manualGear === -1
+          ? 'R'
+          : this.manualGear === 0
+            ? 'N'
+            : String(this.manualGear)
+        : v.speed < -0.5
+          ? 'R'
+          : absKmh < 1
+            ? 'N'
+            : absKmh < 22
+              ? '1'
+              : absKmh < 42
+                ? '2'
+                : absKmh < 65
+                  ? '3'
+                  : absKmh < 92
+                    ? '4'
+                    : '5';
       if (gear !== v.lastGear && playing) {
         v.lastGear = gear;
         if (gear !== 'N') this.audio.playGearShift();
@@ -2194,6 +2917,8 @@ export class GameEngine {
       const gy = this.physics.groundHeightAt(v.x, v.z);
       v.rig.group.position.set(v.x, gy, v.z);
       v.rig.group.rotation.y = v.yaw;
+      v.rig.group.rotation.z = this.chassisRoll;
+      v.rig.group.rotation.x = this.chassisPitch;
       v.wheelSpin += v.speed * dt * 2.2;
       for (const w of v.rig.wheels) w.rotation.x = v.wheelSpin;
       for (const p of v.rig.frontWheelPivots) p.rotation.y = v.steerAngle;
@@ -2203,7 +2928,7 @@ export class GameEngine {
       if (v.rig.pedalGas) v.rig.pedalGas.rotation.x = throttle * 0.35;
       if (v.rig.pedalBrake) v.rig.pedalBrake.rotation.x = brake * 0.35;
       if (v.rig.gearStick) v.rig.gearStick.rotation.x = v.speed < -0.5 ? -0.25 : throttle > 0.1 ? 0.22 : 0;
-      v.rig.taillightMat.emissiveIntensity = brake > 0.1 ? 2.4 : 0.4;
+      v.rig.taillightMat.emissiveIntensity = brake > 0.1 || handbrake ? 2.6 : 0.4;
       v.rig.setReverseLight(v.speed < -0.4);
 
       this.playerX = v.x;
@@ -2236,7 +2961,9 @@ export class GameEngine {
         store.settings.sensitivity,
         this.physics,
         dt,
-        v.rig.cockpitOffset
+        v.rig.cockpitOffset,
+        driving.cameraDistance || 1.0,
+        store.rearViewActive
       );
     } else {
       this.audio.updateEngine(false, 0, 'car');
@@ -2503,34 +3230,86 @@ export class GameEngine {
     } else if (store.screen === 'playing') {
       this.audio.updateMenuMusic(false, dt);
       if (store.droneActive) {
-        // Real aerial Drone Flight Mode over the 3D world
+        // Upgraded Free-Flying Drone Camera: smooth yaw/pitch/pinch zoom, collision clamping, district fly-to & overview!
         let dx = liveInput.droneX;
         let dy = liveInput.droneY;
         if (this.keys.has('w') || this.keys.has('arrowup')) dy += 1;
         if (this.keys.has('s') || this.keys.has('arrowdown')) dy -= 1;
         if (this.keys.has('d') || this.keys.has('arrowright')) dx += 1;
         if (this.keys.has('a') || this.keys.has('arrowleft')) dx -= 1;
-        this.droneYaw -= liveInput.droneYawDelta * 0.012;
-        liveInput.droneYawDelta = 0;
-        const speed = 26;
-        this.droneX += (Math.sin(this.droneYaw) * dy - Math.cos(this.droneYaw) * dx) * speed * dt;
-        this.droneZ += (Math.cos(this.droneYaw) * dy + Math.sin(this.droneYaw) * dx) * speed * dt;
-        const altInput = liveInput.droneAlt + (this.keys.has('q') ? -1 : 0) + (this.keys.has('e') ? 1 : 0);
-        const minGround = this.physics.groundHeightAt(this.droneX, this.droneZ) + 3.5;
-        this.droneY = THREE.MathUtils.clamp(this.droneY + altInput * 14 * dt, minGround, 115);
-        this.droneBattery = Math.max(5, this.droneBattery - dt * 0.7);
+
+        if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05 || Math.abs(liveInput.droneYawDelta) > 0.5 || Math.abs(liveInput.dronePitchDelta) > 0.5) {
+          this.droneFlyTarget = null;
+        }
+
+        if (this.droneFlyTarget) {
+          const t = this.droneFlyTarget;
+          this.droneX = THREE.MathUtils.damp(this.droneX, t.x, 3.2, dt);
+          this.droneY = THREE.MathUtils.damp(this.droneY, t.y, 3.2, dt);
+          this.droneZ = THREE.MathUtils.damp(this.droneZ, t.z, 3.2, dt);
+          let yd = t.yaw - this.droneYaw;
+          while (yd > Math.PI) yd -= Math.PI * 2;
+          while (yd < -Math.PI) yd += Math.PI * 2;
+          this.droneYaw += yd * Math.min(1, dt * 3.5);
+          this.dronePitch = THREE.MathUtils.damp(this.dronePitch, t.pitch, 3.5, dt);
+          if (Math.hypot(t.x - this.droneX, t.z - this.droneZ) < 1.2 && Math.abs(t.y - this.droneY) < 1.2) {
+            this.droneFlyTarget = null;
+          }
+        } else {
+          this.droneYaw -= liveInput.droneYawDelta * 0.0085;
+          this.dronePitch = THREE.MathUtils.clamp(this.dronePitch - liveInput.dronePitchDelta * 0.0068, -1.42, 0.68);
+          liveInput.droneYawDelta = 0;
+          liveInput.dronePitchDelta = 0;
+
+          const speed = store.droneOverviewActive ? 140 : Math.min(80, 26 + this.droneY * 0.35);
+          const nx = this.droneX + (Math.sin(this.droneYaw) * dy - Math.cos(this.droneYaw) * dx) * speed * dt;
+          const nz = this.droneZ + (Math.cos(this.droneYaw) * dy + Math.sin(this.droneYaw) * dx) * speed * dt;
+          const altInput = liveInput.droneAlt + (this.keys.has('q') ? -1 : 0) + (this.keys.has('e') ? 1 : 0);
+          const minGround = this.physics.groundHeightAt(nx, nz) + 3.5;
+          const nextY = THREE.MathUtils.clamp(this.droneY + altInput * 22 * dt, minGround, 320);
+
+          if (nextY < 24) {
+            const clamped = this.physics.resolveCircle(nx, nz, 1.4);
+            this.droneX = clamped.x;
+            this.droneZ = clamped.z;
+          } else {
+            this.droneX = THREE.MathUtils.clamp(nx, -620, 2860);
+            this.droneZ = THREE.MathUtils.clamp(nz, -1120, 1540);
+          }
+          this.droneY = nextY;
+        }
+
+        // Smooth pinch zoom FOV control
+        if (Math.abs(liveInput.droneZoomDelta) > 0.001) {
+          this.droneZoom = THREE.MathUtils.clamp(this.droneZoom + liveInput.droneZoomDelta, 0.65, 2.5);
+          liveInput.droneZoomDelta = 0;
+        }
+        const targetFov = THREE.MathUtils.clamp(this.baseFov / this.droneZoom, 26, 92);
+        if (Math.abs(this.camera.fov - targetFov) > 0.15) {
+          this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 9, dt);
+          this.camera.updateProjectionMatrix();
+        }
+
+        this.droneBattery = Math.max(5, this.droneBattery - dt * 0.45);
         const distFromHome = Math.hypot(this.droneX - this.playerX, this.droneZ - this.playerZ);
-        const sig = Math.max(12, Math.round(100 - distFromHome * 0.25));
+        const sig = Math.max(15, Math.round(100 - distFromHome * 0.04));
+
+        const lookDist = 30;
+        const cosP = Math.cos(this.dronePitch);
         this.camera.position.set(this.droneX, this.droneY, this.droneZ);
         this.camera.lookAt(
-          this.droneX + Math.sin(this.droneYaw) * 20,
-          this.droneY - 8,
-          this.droneZ + Math.cos(this.droneYaw) * 20
+          this.droneX + Math.sin(this.droneYaw) * cosP * lookDist,
+          this.droneY + Math.sin(this.dronePitch) * lookDist,
+          this.droneZ + Math.cos(this.droneYaw) * cosP * lookDist
         );
+
         liveTelemetry.droneX = this.droneX;
         liveTelemetry.droneY = this.droneY;
         liveTelemetry.droneZ = this.droneZ;
         liveTelemetry.droneYaw = this.droneYaw;
+        liveTelemetry.dronePitch = this.dronePitch;
+        liveTelemetry.droneZoom = this.droneZoom;
+
         this.hudSyncTimer += dt;
         if (this.hudSyncTimer >= 0.25) {
           this.hudSyncTimer = 0;
@@ -2624,6 +3403,25 @@ export class GameEngine {
         this.updateTraffic(dt);
         this.updateNPCs(dt);
         this.updateMissionsAndJobs(this.playerX, this.playerZ);
+        this.updateStadiumRace(dt);
+        this.railways.update(
+          dt,
+          this.playerX,
+          this.playerZ,
+          (st) => {
+            if (!this.activeCutscene) {
+              this.audio.playRailwayPAChime();
+              window.setTimeout(() => {
+                if (!this.activeCutscene) this.audio.speakStoryLine(st.announcement, 1.18, 0.88);
+              }, 750);
+              store.pushNotification(`${st.hindiName} · ${st.name}`, 'info');
+            }
+          },
+          () => {
+            if (!this.activeCutscene) this.audio.playTrainHorn();
+          }
+        );
+        this.tireDust.update(dt);
         this.updateGpsRoute(dt, this.playerX, this.playerZ);
         this.updateDayNightAndWeather(dt, this.playerX, this.playerZ);
       }
@@ -2683,6 +3481,17 @@ export class GameEngine {
       this.audio.updateWeather(false, false);
     }
 
+    this.fpsAccum += dt;
+    this.fpsFrames += 1;
+    if (this.fpsAccum >= 0.5) {
+      liveTelemetry.fps = Math.round(this.fpsFrames / this.fpsAccum);
+      this.fpsAccum = 0;
+      this.fpsFrames = 0;
+    }
+
+    if (store.screen === 'playing') {
+      this.updateStoryProgression(dt);
+    }
     this.renderer.render(this.scene, this.camera);
 
     if (this.isSoftwareGl) {
@@ -2732,6 +3541,14 @@ export class GameEngine {
     this.chatra.dispose();
     this.palamuWorld.dispose();
     this.jharkhandWorld.dispose();
+    this.landmarks24.dispose();
+    this.skySystem.dispose();
+    this.koelShaderMesh.geometry.dispose();
+    this.shaderWater.dispose();
+    this.tireDust.dispose();
+    this.raceRacers.forEach((r) => r.rig.dispose());
+    this.stadium.dispose();
+    this.railways.dispose();
     if (this.taxiRig) this.taxiRig.dispose();
     this.textures.dispose();
     this.audio.dispose();

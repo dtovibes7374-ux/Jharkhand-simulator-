@@ -1,3 +1,5 @@
+import { getNearestDistrict } from './Districts24';
+
 export interface LandmarkDef {
   id: string;
   name: string;
@@ -288,7 +290,7 @@ export function getLocationNameAt(x: number, z: number): string {
   if (x >= 210 && x < 380 && Math.abs(z) < 42) {
     return 'Palamu – Chatra Highway';
   }
-  let closest = x >= 1900 ? (z < -520 ? 'Deoghar Region' : z < 200 ? 'Dumka Region' : 'Jamshedpur Region') : x >= 1350 && z < -250 ? 'Giridih Region' : x >= 760 && z < -250 ? 'Hazaribagh Region' : x >= 760 && z < 350 ? 'Ramgarh Region' : x >= 760 ? 'Ranchi Region' : x >= 270 ? 'Chatra District' : 'Medininagar';
+  let closest = getNearestDistrict(x, z).name + ' District';
   let minDist = Infinity;
   for (const lm of LANDMARKS) {
     const d = Math.hypot(x - lm.x, z - lm.z);

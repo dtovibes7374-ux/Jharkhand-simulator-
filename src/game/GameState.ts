@@ -5,6 +5,7 @@ export type MenuOverlay =
   | 'none'
   | 'settings'
   | 'garage'
+  | 'story'
   | 'missions'
   | 'map'
   | 'showroom'
@@ -47,6 +48,9 @@ export type VehicleType =
   | 'vernax_sport'
   | 'luxury_sedan'
   | 'suv'
+  | 'scorpio_s11'
+  | 'scorpio_s12'
+  | 'thar_black'
   | 'thakur_4x4'
   | 'koel_monarch'
   | 'maharaja_lwb'
@@ -109,6 +113,10 @@ export interface VehicleMeta {
   isCar?: boolean;
   isTruck?: boolean;
   defaultHorn: HornType;
+  mass?: number;
+  grip?: number;
+  bodyRoll?: number;
+  suspensionTravel?: number;
 }
 
 export interface VehicleCondition {
@@ -263,6 +271,36 @@ export interface MissionDef {
   }[];
 }
 
+export interface UiVisibilitySettings {
+  hudStats: boolean;
+  locationBanner: boolean;
+  minimap: boolean;
+  gpsBanner: boolean;
+  vehicleInfo: boolean;
+  controls: boolean;
+  quickStrip: boolean;
+  notifications: boolean;
+  droneHud: boolean;
+  navigationMarkers: boolean;
+  debugInfo: boolean;
+  consolePanel: boolean;
+}
+
+export type SteeringControlMode = 'buttons' | 'wheel' | 'tilt';
+export type PedalPositionMode = 'right' | 'swapped';
+export type TransmissionMode = 'auto' | 'manual';
+
+export interface DrivingSettings {
+  controlMode: SteeringControlMode;
+  steeringSensitivity: number; // 0.5..2.0
+  wheelSize: number; // 0.8..1.3
+  buttonSize: number; // 0.8..1.3
+  brakePosition: PedalPositionMode;
+  throttlePosition: PedalPositionMode;
+  transmission: TransmissionMode;
+  cameraDistance: number; // 0.75..1.4
+}
+
 export interface GameSettings {
   graphics: GraphicsQuality;
   volume: number; // Master 0..1
@@ -275,6 +313,8 @@ export interface GameSettings {
   controlsVisible: boolean;
   language: LanguageMode;
   autoTime: boolean;
+  uiVisibility: UiVisibilitySettings;
+  driving: DrivingSettings;
 }
 
 export interface HudNotification {
@@ -444,6 +484,32 @@ export const DEFAULT_PROFILES: PlayerProfileMeta[] = [
   },
 ];
 
+export const DEFAULT_UI_VISIBILITY: UiVisibilitySettings = {
+  hudStats: true,
+  locationBanner: true,
+  minimap: true,
+  gpsBanner: true,
+  vehicleInfo: true,
+  controls: true,
+  quickStrip: true,
+  notifications: true,
+  droneHud: true,
+  navigationMarkers: true,
+  debugInfo: false,
+  consolePanel: false,
+};
+
+export const DEFAULT_DRIVING_SETTINGS: DrivingSettings = {
+  controlMode: 'wheel',
+  steeringSensitivity: 1.0,
+  wheelSize: 1.0,
+  buttonSize: 1.0,
+  brakePosition: 'right',
+  throttlePosition: 'right',
+  transmission: 'auto',
+  cameraDistance: 1.0,
+};
+
 export const DEFAULT_SETTINGS: GameSettings = {
   graphics: 'MEDIUM',
   volume: 0.8,
@@ -456,6 +522,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   controlsVisible: true,
   language: 'both',
   autoTime: true,
+  uiVisibility: { ...DEFAULT_UI_VISIBILITY },
+  driving: { ...DEFAULT_DRIVING_SETTINGS },
 };
 
 export const DEFAULT_CUSTOMIZATION: CharacterCustomization = {
@@ -619,6 +687,22 @@ export interface GameActionsRef {
   playTempleBell?: () => void;
   playTaxiPing?: () => void;
   previewOutfit?: (cfg: CharacterCustomization | null) => void;
+  // 24-District & Driving Upgrade actions
+  flyDroneToDistrict?: (districtId: string) => void;
+  resetDroneView?: () => void;
+  setDroneOverview?: (enabled: boolean) => void;
+  setCustomGpsRoute?: (name: string, waypoints: { x: number; z: number }[], destX: number, destZ: number) => void;
+  shiftManualGear?: (dir: -1 | 1) => void;
+  toggleRearView?: () => void;
+  startRace?: () => void;
+  stopRace?: () => void;
+  // Cinematic Story Mode actions
+  startStoryIntro?: () => void;
+  startStoryEpisode?: (episodeId: string) => void;
+  watchEpisodeCutscene?: (episodeId: string) => void;
+  advanceCutsceneShot?: () => void;
+  skipCutscene?: () => void;
+  selectStoryChoice?: (choiceId: 'syndicate' | 'law') => void;
 }
 
 export const gameActions: GameActionsRef = {};
@@ -637,6 +721,9 @@ export interface LiveInputState {
   droneY: number;
   droneAlt: number;
   droneYawDelta: number;
+  dronePitchDelta: number;
+  droneZoomDelta: number;
+  handbrake: boolean;
 }
 
 export const liveInput: LiveInputState = {
@@ -653,6 +740,9 @@ export const liveInput: LiveInputState = {
   droneY: 0,
   droneAlt: 0,
   droneYawDelta: 0,
+  dronePitchDelta: 0,
+  droneZoomDelta: 0,
+  handbrake: false,
 };
 
 export interface LiveTelemetry {
@@ -683,6 +773,11 @@ export interface LiveTelemetry {
   droneY: number;
   droneZ: number;
   droneYaw: number;
+  dronePitch: number;
+  droneZoom: number;
+  fps: number;
+  rearViewActive: boolean;
+  manualGear: number;
   taxiX: number | null;
   taxiZ: number | null;
   waterfallProximity: number;
@@ -717,6 +812,11 @@ export const liveTelemetry: LiveTelemetry = {
   droneY: 14,
   droneZ: 16,
   droneYaw: 0,
+  dronePitch: -0.35,
+  droneZoom: 1,
+  fps: 60,
+  rearViewActive: false,
+  manualGear: 1,
   taxiX: null,
   taxiZ: null,
   waterfallProximity: 0,
@@ -770,9 +870,9 @@ function safeLoadSave(profile: PlayerProfileMeta): SavedGameData | null {
       houseName: typeof parsed.houseName === 'string' ? parsed.houseName : profile.houseName,
       societyName: typeof parsed.societyName === 'string' ? parsed.societyName : profile.societyName,
       playerPos: {
-        x: clampNum(parsed.playerPos.x, -175, 810, 4),
-        y: clampNum(parsed.playerPos.y, 0, 60, 0),
-        z: clampNum(parsed.playerPos.z, -290, 290, 16),
+        x: clampNum(parsed.playerPos.x, -600, 2800, 4),
+        y: clampNum(parsed.playerPos.y, 0, 80, 0),
+        z: clampNum(parsed.playerPos.z, -1080, 1500, 16),
         yaw: typeof parsed.playerPos.yaw === 'number' ? parsed.playerPos.yaw : 0,
       },
       money: Math.round(clampNum(parsed.money, 0, 99999999, STARTING_MONEY)),
@@ -820,11 +920,30 @@ function safeLoadSave(profile: PlayerProfileMeta): SavedGameData | null {
         ? parsed.achievements.filter((x) => typeof x === 'string')
         : [],
       timeOfDay: typeof parsed.timeOfDay === 'number' ? ((parsed.timeOfDay % 24) + 24) % 24 : 9.5,
-      weather: parsed.weather === 'cloudy' || parsed.weather === 'rain' ? parsed.weather : 'clear',
+      weather:
+        parsed.weather === 'cloudy' ||
+        parsed.weather === 'rain' ||
+        parsed.weather === 'heavy_rain' ||
+        parsed.weather === 'fog' ||
+        parsed.weather === 'mist'
+          ? parsed.weather
+          : 'clear',
       cameraMode: ([0, 1, 2, 3].includes(parsed.cameraMode as number) ? parsed.cameraMode : 0) as CameraMode,
       settings: {
         ...DEFAULT_SETTINGS,
         ...(parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {}),
+        uiVisibility: {
+          ...DEFAULT_UI_VISIBILITY,
+          ...(parsed.settings?.uiVisibility && typeof parsed.settings.uiVisibility === 'object'
+            ? parsed.settings.uiVisibility
+            : {}),
+        },
+        driving: {
+          ...DEFAULT_DRIVING_SETTINGS,
+          ...(parsed.settings?.driving && typeof parsed.settings.driving === 'object'
+            ? parsed.settings.driving
+            : {}),
+        },
       },
     };
   } catch {
@@ -987,6 +1106,94 @@ interface GameStoreState {
   setActiveTaxi: (taxi: ActiveTaxiBooking | null) => void;
   setDoorsOpen: (open: boolean) => void;
   setCabinLightOn: (on: boolean) => void;
+  droneOverviewActive: boolean;
+  setDroneOverviewActive: (on: boolean) => void;
+  rearViewActive: boolean;
+  setRearViewActive: (on: boolean) => void;
+  consoleLogs: string[];
+  addConsoleLog: (msg: string) => void;
+  resetUiVisibility: () => void;
+  updateUiVisibility: (partial: Partial<UiVisibilitySettings>) => void;
+  updateDrivingSettings: (partial: Partial<DrivingSettings>) => void;
+  raceState: {
+    active: boolean;
+    lap: number;
+    totalLaps: number;
+    position: number;
+    totalRacers: number;
+    elapsedSec: number;
+    checkpoint: number;
+    totalCheckpoints: number;
+    nextCpDist: number;
+  };
+  setRaceState: (
+    partial: Partial<{
+      active: boolean;
+      lap: number;
+      totalLaps: number;
+      position: number;
+      totalRacers: number;
+      elapsedSec: number;
+      checkpoint: number;
+      totalCheckpoints: number;
+      nextCpDist: number;
+    }>
+  ) => void;
+  storyProgress: {
+    introSeen: boolean;
+    completedEpisodes: string[];
+    activeEpisodeId: string | null;
+    choiceBranch: 'syndicate' | 'law' | null;
+  };
+  markIntroSeen: () => void;
+  setActiveStoryEpisode: (id: string | null) => void;
+  completeStoryEpisode: (id: string) => void;
+  setStoryChoiceBranch: (branch: 'syndicate' | 'law') => void;
+  resetStoryProgress: () => void;
+  cutscene: {
+    active: boolean;
+    title: string;
+    episodeId: string | null;
+    shotIndex: number;
+    totalShots: number;
+    speaker: string;
+    role: string;
+    badgeColor: string;
+    hindi: string;
+    english: string;
+    progress01: number;
+    isIntro: boolean;
+    choicePrompt: string | null;
+    choices: {
+      id: 'syndicate' | 'law';
+      label: string;
+      hindiLabel: string;
+      consequence: string;
+    }[];
+  } | null;
+  setCutscene: (
+    cs: {
+      active: boolean;
+      title: string;
+      episodeId: string | null;
+      shotIndex: number;
+      totalShots: number;
+      speaker: string;
+      role: string;
+      badgeColor: string;
+      hindi: string;
+      english: string;
+      progress01: number;
+      isIntro: boolean;
+      choicePrompt: string | null;
+      choices: {
+        id: 'syndicate' | 'law';
+        label: string;
+        hindiLabel: string;
+        consequence: string;
+      }[];
+    } | null
+  ) => void;
 }
 
 let notifSeq = 1;
@@ -1631,4 +1838,133 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   setActiveTaxi: (activeTaxi) => set({ activeTaxi }),
   setDoorsOpen: (doorsOpen) => set({ doorsOpen }),
   setCabinLightOn: (cabinLightOn) => set({ cabinLightOn }),
+  droneOverviewActive: false,
+  setDroneOverviewActive: (droneOverviewActive) => set({ droneOverviewActive }),
+  rearViewActive: false,
+  setRearViewActive: (rearViewActive) => set({ rearViewActive }),
+  consoleLogs: [],
+  addConsoleLog: (msg) =>
+    set((s) => ({
+      consoleLogs: [`[${new Date().toLocaleTimeString()}] ${msg}`, ...s.consoleLogs].slice(0, 12),
+    })),
+  resetUiVisibility: () =>
+    set((s) => ({
+      settings: {
+        ...s.settings,
+        controlsVisible: true,
+        uiVisibility: { ...DEFAULT_UI_VISIBILITY },
+      },
+    })),
+  updateUiVisibility: (partial) =>
+    set((s) => ({
+      settings: {
+        ...s.settings,
+        ...(partial.controls !== undefined ? { controlsVisible: partial.controls } : {}),
+        uiVisibility: { ...s.settings.uiVisibility, ...partial },
+      },
+    })),
+  updateDrivingSettings: (partial) =>
+    set((s) => ({
+      settings: {
+        ...s.settings,
+        ...(partial.steeringSensitivity !== undefined ? { sensitivity: partial.steeringSensitivity } : {}),
+        driving: { ...s.settings.driving, ...partial },
+      },
+    })),
+  raceState: {
+    active: false,
+    lap: 1,
+    totalLaps: 3,
+    position: 1,
+    totalRacers: 4,
+    elapsedSec: 0,
+    checkpoint: 0,
+    totalCheckpoints: 6,
+    nextCpDist: 0,
+  },
+  setRaceState: (partial) =>
+    set((s) => ({
+      raceState: { ...s.raceState, ...partial },
+    })),
+  storyProgress: (() => {
+    try {
+      const raw = localStorage.getItem('jharkhand_life_story_v1');
+      if (raw) {
+        const p = JSON.parse(raw);
+        return {
+          introSeen: Boolean(p.introSeen),
+          completedEpisodes: Array.isArray(p.completedEpisodes) ? p.completedEpisodes : [],
+          activeEpisodeId: typeof p.activeEpisodeId === 'string' ? p.activeEpisodeId : null,
+          choiceBranch: p.choiceBranch === 'syndicate' || p.choiceBranch === 'law' ? p.choiceBranch : null,
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return {
+      introSeen: false,
+      completedEpisodes: [],
+      activeEpisodeId: null,
+      choiceBranch: null,
+    };
+  })(),
+  markIntroSeen: () =>
+    set((s) => {
+      const next = { ...s.storyProgress, introSeen: true };
+      try {
+        localStorage.setItem('jharkhand_life_story_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return { storyProgress: next };
+    }),
+  setActiveStoryEpisode: (id) =>
+    set((s) => {
+      const next = { ...s.storyProgress, activeEpisodeId: id };
+      try {
+        localStorage.setItem('jharkhand_life_story_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return { storyProgress: next };
+    }),
+  completeStoryEpisode: (id) =>
+    set((s) => {
+      const completedEpisodes = s.storyProgress.completedEpisodes.includes(id)
+        ? s.storyProgress.completedEpisodes
+        : [...s.storyProgress.completedEpisodes, id];
+      const next = {
+        ...s.storyProgress,
+        completedEpisodes,
+        activeEpisodeId: s.storyProgress.activeEpisodeId === id ? null : s.storyProgress.activeEpisodeId,
+      };
+      try {
+        localStorage.setItem('jharkhand_life_story_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return { storyProgress: next };
+    }),
+  setStoryChoiceBranch: (branch) =>
+    set((s) => {
+      const next = { ...s.storyProgress, choiceBranch: branch };
+      try {
+        localStorage.setItem('jharkhand_life_story_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return { storyProgress: next };
+    }),
+  resetStoryProgress: () =>
+    set(() => {
+      const next = { introSeen: false, completedEpisodes: [], activeEpisodeId: null, choiceBranch: null };
+      try {
+        localStorage.setItem('jharkhand_life_story_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return { storyProgress: next };
+    }),
+  cutscene: null,
+  setCutscene: (cutscene) => set({ cutscene }),
 }));
