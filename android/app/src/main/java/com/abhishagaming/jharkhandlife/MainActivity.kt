@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -85,6 +86,8 @@ class MainActivity : AppCompatActivity() {
             setSupportMultipleWindows(true)
             textZoom = 100
         }
+
+        webView.addJavascriptInterface(AndroidAppBridge(), "JharkhandAndroid")
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -174,6 +177,20 @@ class MainActivity : AppCompatActivity() {
             }
         }
         return false
+    }
+
+    private inner class AndroidAppBridge {
+        @JavascriptInterface
+        fun exitApp() {
+            runOnUiThread {
+                CookieManager.getInstance().flush()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    finishAndRemoveTask()
+                } else {
+                    finishAffinity()
+                }
+            }
+        }
     }
 
     private fun setupBackNavigation() {

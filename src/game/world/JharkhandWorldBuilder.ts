@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import { PhysicsWorld } from '../PhysicsWorld';
 import { createSignboardTexture, type ProceduralTexturePack } from '../textures';
 import {
+  buildInstancedRoadLamps,
+  buildMountainTunnel,
+  buildSplineHighway,
+  type RoadLampPlacement,
+} from './SplineHighwaySystem';
+import {
   BAIDYANATH_DHAM_ZONE,
   DASSAM_FALLS_ZONE,
   DEORI_MANDIR_ZONE,
@@ -38,13 +44,15 @@ export interface JharkhandWorldResult {
   templeFlags: THREE.Mesh[];
   asphaltMaterials: THREE.MeshStandardMaterial[];
   waterMaterials: THREE.MeshStandardMaterial[];
+  lampGlowMaterials: THREE.MeshBasicMaterial[];
   dispose: () => void;
 }
 
 export function buildJharkhandWorld(
   textures: ProceduralTexturePack,
   physics: PhysicsWorld,
-  maxAnisotropy: number
+  maxAnisotropy: number,
+  sharedLampBulbMat?: THREE.MeshStandardMaterial
 ): JharkhandWorldResult {
   const group = new THREE.Group();
   const chunks: RegionChunk[] = [];
@@ -249,28 +257,233 @@ export function buildJharkhandWorld(
     target.add(mesh);
   };
 
-  // Concrete Highway River Bridge helper (Ref #16!)
+  // Concrete Highway River Bridge helper with real support piers/pillars descending into water!
   const addRiverBridge = (target: THREE.Group, x: number, z: number, length = 72, width = 16, rotY = 0, riverColor = 0x1e6070) => {
     const bg = new THREE.Group();
     bg.position.set(x, 0, z);
     bg.rotation.y = rotY;
     // Sparkling river strip underneath
-    const river = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(length * 0.9, 140)), makeWaterMat(riverColor));
+    const river = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(length * 0.92, 140)), makeWaterMat(riverColor));
     river.rotation.x = -Math.PI / 2;
-    river.position.set(0, -0.02, 0);
+    river.position.set(0, -0.15, 0);
     bg.add(river);
-    // Bridge deck + railings
+    // Stone bank embankments flanking the river
+    for (const sx of [-length * 0.48, length * 0.48]) {
+      const bank = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.5, 1.4, width + 16)), concreteMat);
+      bank.position.set(sx, 0.1, 0);
+      bank.receiveShadow = true;
+      bg.add(bank);
+    }
+    // Reinforced concrete piers/pillars descending down into the water bed
+    const pierGeo = trackGeo(new THREE.CylinderGeometry(1.05, 1.3, 4.4, 10));
+    const pierCapGeo = trackGeo(new THREE.BoxGeometry(2.6, 0.7, width + 0.6));
+    const pierXs = [-length * 0.3, 0, length * 0.3];
+    for (const px of pierXs) {
+      const cap = new THREE.Mesh(pierCapGeo, concreteMat);
+      cap.position.set(px, 0.1, 0);
+      bg.add(cap);
+      for (const pz of [-width * 0.36, 0, width * 0.36]) {
+        const pier = new THREE.Mesh(pierGeo, concreteMat);
+        pier.position.set(px, -1.9, pz);
+        pier.castShadow = true;
+        bg.add(pier);
+      }
+    }
+    // Elevated bridge deck + side parapets
     const deck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(length, 1.0, width)), roadMat);
-    deck.position.set(0, 0.35, 0);
+    deck.position.set(0, 0.55, 0);
     deck.receiveShadow = true;
     bg.add(deck);
     for (const sz of [-width * 0.5 + 0.4, width * 0.5 - 0.4]) {
       const rail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(length, 1.35, 0.55)), concreteMat);
-      rail.position.set(0, 1.25, sz);
+      rail.position.set(0, 1.45, sz);
       rail.castShadow = true;
       bg.add(rail);
     }
     target.add(bg);
+    physics.addFloor(`bridge_deck_${x}_${z}`, x, z, rotY === 0 ? length : width, rotY === 0 ? width : length, 1.05, 4.0);
+  };
+
+  // Paved roundabout chowk connecting intersecting highways cleanly
+  const addJunctionChowk = (target: THREE.Group, x: number, z: number, radius: number, name: string, hindi: string) => {
+    const gy = physics.groundHeightAt(x, z);
+    const cg = new THREE.Group();
+    cg.position.set(x, gy, z);
+    const apron = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(radius, radius + 1.5, 0.32, 28)), roadMat);
+    apron.position.y = 0.06;
+    apron.receiveShadow = true;
+    cg.add(apron);
+    const curb = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(radius * 0.34, 0.32, 8, 24)), concreteMat);
+    curb.rotation.x = Math.PI / 2;
+    curb.position.y = 0.25;
+    cg.add(curb);
+    const island = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(radius * 0.32, radius * 0.34, 0.45, 20)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x3b7a38, roughness: 0.92 }))
+    );
+    island.position.y = 0.24;
+    cg.add(island);
+    const sTex = createSignboardTexture(name, hindi, '#0f172a', '#fde047', '#f59e0b', maxAnisotropy);
+    disposables.push(sTex);
+    const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.22, 4.6, 8)), concreteMat);
+    pole.position.y = 2.3;
+    const plaque = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(5.6, 1.5, 0.22)),
+      trackMat(new THREE.MeshStandardMaterial({ map: sTex, roughness: 0.4 }))
+    );
+    plaque.position.y = 4.5;
+    cg.add(pole, plaque);
+    target.add(cg);
+    physics.addCircle(`chowk_island_${x}_${z}`, x, z, radius * 0.33, 4.0);
+  };
+
+  // Stone-rimmed dry embankment lake builder so water never looks flat/flooded onto terrain
+  const addEmbankedLake = (target: THREE.Group, x: number, z: number, radius: number, waterHex: number) => {
+    const lake = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(radius, 36)), makeWaterMat(waterHex));
+    lake.rotation.x = -Math.PI / 2;
+    lake.position.set(x, 0.14, z);
+    target.add(lake);
+    // Raised stone embankment curb & dry promenade ring
+    const curb = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(radius + 0.6, 1.35, 8, 40)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.94 }))
+    );
+    curb.rotation.x = Math.PI / 2;
+    curb.position.set(x, 0.32, z);
+    curb.receiveShadow = true;
+    target.add(curb);
+  };
+
+  // Real Hydroelectric Concrete Arch/Spillway Dam (replaces plain white box walls!)
+  const buildHydroDam = (
+    target: THREE.Group,
+    id: string,
+    x: number,
+    z: number,
+    span: number,
+    height: number,
+    title: string,
+    hindiTitle: string
+  ) => {
+    const dg = new THREE.Group();
+    dg.position.set(x, 0, z);
+    const damBodyMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x8b929b, roughness: 0.88, metalness: 0.08 }));
+    const damDarkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.92, metalness: 0.15 }));
+    const gateMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.55, metalness: 0.65 }));
+    const spillCanvas = document.createElement('canvas');
+    spillCanvas.width = 64;
+    spillCanvas.height = 128;
+    const sctx = spillCanvas.getContext('2d');
+    if (sctx) {
+      const grad = sctx.createLinearGradient(0, 0, 64, 0);
+      grad.addColorStop(0, '#38bdf8');
+      grad.addColorStop(0.5, '#e0f2fe');
+      grad.addColorStop(1, '#38bdf8');
+      sctx.fillStyle = grad;
+      sctx.fillRect(0, 0, 64, 128);
+      for (let s = 0; s < 18; s++) {
+        sctx.fillStyle = s % 2 === 0 ? 'rgba(255,255,255,0.72)' : 'rgba(186,230,253,0.45)';
+        sctx.fillRect((s * 11) % 60, (s * 29) % 100, 3 + (s % 4), 24 + (s % 20));
+      }
+    }
+    const spillTex = new THREE.CanvasTexture(spillCanvas);
+    spillTex.wrapS = THREE.RepeatWrapping;
+    spillTex.wrapT = THREE.RepeatWrapping;
+    spillTex.repeat.set(1, 2);
+    disposables.push(spillTex);
+
+    const spillWaterMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: spillTex,
+        color: 0xe0f2fe,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.28,
+        transparent: true,
+        opacity: 0.88,
+        roughness: 0.16,
+      })
+    );
+    waterfallSheets.push(spillWaterMat);
+    const foamMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf0f9ff, transparent: true, opacity: 0.55, depthWrite: false }));
+
+    // Tapered sloped dam body + earthen embankment wings tucked cleanly into hills
+    const mainWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(span, height, 11)), damBodyMat);
+    mainWall.position.set(0, height * 0.48, 0);
+    mainWall.castShadow = true;
+    mainWall.receiveShadow = true;
+    dg.add(mainWall);
+
+    // Downstream sloped spillway apron + vertical buttress piers (top toward crest, bottom out toward plunge basin)
+    const apron = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(span * 0.72, height * 1.15, 7.5)), damDarkMat);
+    apron.position.set(0, height * 0.42, 6.2);
+    apron.rotation.x = -0.46;
+    apron.receiveShadow = true;
+    dg.add(apron);
+
+    const numGates = 5;
+    const gateSpan = (span * 0.64) / numGates;
+    for (let i = 0; i <= numGates; i++) {
+      const gx = -span * 0.32 + i * gateSpan;
+      const pier = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.4, height + 2.8, 13.5)), damDarkMat);
+      pier.position.set(gx, height * 0.52, 2.2);
+      pier.castShadow = true;
+      dg.add(pier);
+
+      if (i < numGates) {
+        const cx = gx + gateSpan * 0.5;
+        // Recessed sluice gate + winch housing on crest
+        const gate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(gateSpan - 2.6, height * 0.42, 0.9)), gateMat);
+        gate.position.set(cx, height * 0.72, 5.2);
+        dg.add(gate);
+        // Animated foaming spillway waterfall sheet pouring into plunge basin!
+        const chute = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(gateSpan - 3.0, height * 1.24)), spillWaterMat);
+        chute.position.set(cx, height * 0.42, 10.1);
+        chute.rotation.x = -0.46;
+        dg.add(chute);
+        // Plunge mist puff at base
+        const mist = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(gateSpan * 0.48, 8, 6)), foamMat);
+        mist.scale.set(1.2, 0.42, 0.9);
+        mist.position.set(cx, 0.9, 13.6);
+        dg.add(mist);
+      }
+    }
+
+    // Lower plunge river basin catching the falling spillway water
+    const basin = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(span * 0.78, 34)), makeWaterMat(0x0c5b75));
+    basin.rotation.x = -Math.PI / 2;
+    basin.position.set(0, 0.16, 26);
+    dg.add(basin);
+
+    // Drivable crest roadway deck + side safety railings
+    const deck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(span + 2, 0.8, 12.5)), roadMat);
+    deck.position.set(0, height + 0.1, 0);
+    deck.receiveShadow = true;
+    dg.add(deck);
+    for (const sz of [-6.0, 6.0]) {
+      const rail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(span + 2, 1.15, 0.45)), concreteMat);
+      rail.position.set(0, height + 0.9, sz);
+      dg.add(rail);
+    }
+
+    // Twin-post highway gantry signboard above dam crest
+    const dTex = createSignboardTexture(title, hindiTitle, '#0c4a6e', '#fef08a', '#38bdf8', maxAnisotropy);
+    disposables.push(dTex);
+    for (const sx of [-4.6, 4.6]) {
+      const p = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.22, 4.8, 8)), gateMat);
+      p.position.set(sx, height + 2.5, -5.6);
+      dg.add(p);
+    }
+    const signBoard = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(10.5, 2.3, 0.28)),
+      trackMat(new THREE.MeshStandardMaterial({ map: dTex, roughness: 0.4 }))
+    );
+    signBoard.position.set(0, height + 4.4, -5.6);
+    dg.add(signBoard);
+
+    target.add(dg);
+    // Solid collider on dam body below crest, leaving spillway water visible & walkable crest floor
+    physics.addBox(`dam_${id}_body`, x, z, span, 11.2, height);
+    physics.addFloor(`dam_${id}_crest`, x, z, span + 2, 12.5, height + 0.5, 2.0);
   };
 
   // Lodh, Hundru, Jonha, and Dassam Falls are built via the shared UltraWaterfallSystem
@@ -285,7 +498,95 @@ export function buildJharkhandWorld(
   const logMatrices: THREE.Matrix4[] = [];
   const _d = new THREE.Object3D();
 
+  const trekClearCorridors: { cx: number; zMin: number; zMax: number; halfW: number; sway: number }[] = [
+    { cx: PARASNATH_HILL_ZONE.x, zMin: PARASNATH_HILL_ZONE.z + 18, zMax: PARASNATH_HILL_ZONE.z + 206, halfW: 9, sway: 12 },
+    { cx: HAZARIBAGH_HILL_ZONE.x, zMin: HAZARIBAGH_HILL_ZONE.z + 18, zMax: HAZARIBAGH_HILL_ZONE.z + 144, halfW: 8, sway: 9 },
+    { cx: JAGANNATH_TEMPLE_ZONE.x, zMin: JAGANNATH_TEMPLE_ZONE.z + 18, zMax: JAGANNATH_TEMPLE_ZONE.z + 72, halfW: 8, sway: 3 },
+    { cx: 940, zMin: 292, zMax: 410, halfW: 8, sway: 8 },
+  ];
+
+  const isOnTrekPath = (x: number, z: number) =>
+    trekClearCorridors.some((tr) => z >= tr.zMin && z <= tr.zMax && Math.abs(x - tr.cx) < tr.halfW + tr.sway);
+
+  // Instanced trekking trail slabs + handrail posts (keeps draw calls low for 30+ FPS mobile!)
+  const trekSlabMats: THREE.Matrix4[] = [];
+  const trekPostMats: THREE.Matrix4[] = [];
+  const buildMountainTrekPath = (
+    target: THREE.Group,
+    id: string,
+    baseX: number,
+    zStart: number,
+    zEnd: number,
+    width: number,
+    swayAmp: number,
+    title: string,
+    hindiTitle: string
+  ) => {
+    const dir = zEnd > zStart ? 1 : -1;
+    const len = Math.abs(zEnd - zStart);
+    const stepSize = 3.6;
+    const count = Math.max(4, Math.floor(len / stepSize));
+    const q = new THREE.Quaternion();
+    const s = new THREE.Vector3();
+    const p = new THREE.Vector3();
+    const m = new THREE.Matrix4();
+
+    for (let i = 0; i <= count; i++) {
+      const t = i / count;
+      const wz = zStart + dir * t * len;
+      const wx = baseX + Math.sin(t * Math.PI * 2.0) * swayAmp * Math.sin(t * Math.PI);
+      const wy = physics.groundHeightAt(wx, wz);
+
+      // Compute yaw along trail
+      const tNext = Math.min(1, t + 1 / count);
+      const wz2 = zStart + dir * tNext * len;
+      const wx2 = baseX + Math.sin(tNext * Math.PI * 2.0) * swayAmp * Math.sin(tNext * Math.PI);
+      const yaw = Math.atan2(wx2 - wx, wz2 - wz);
+      const dy = physics.groundHeightAt(wx2, wz2) - wy;
+      const dHoriz = Math.max(0.5, Math.hypot(wx2 - wx, wz2 - wz));
+      const pitch = -Math.atan2(dy, dHoriz) * 0.85;
+
+      q.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+      p.set(wx, wy + 0.08, wz);
+      s.set(width, 0.36, stepSize + 0.8);
+      m.compose(p, q, s);
+      trekSlabMats.push(m.clone());
+
+      // Wooden safety railing posts every ~7m
+      if (i % 2 === 0 && i > 0 && i < count) {
+        const perpX = Math.cos(yaw);
+        const perpZ = -Math.sin(yaw);
+        for (const side of [-1, 1]) {
+          const px = wx + perpX * side * (width * 0.52);
+          const pz = wz + perpZ * side * (width * 0.52);
+          const py = physics.groundHeightAt(px, pz);
+          p.set(px, py + 0.65, pz);
+          q.setFromEuler(new THREE.Euler(0, 0, 0));
+          s.set(0.18, 1.35, 0.18);
+          m.compose(p, q, s);
+          trekPostMats.push(m.clone());
+        }
+      }
+    }
+
+    // Trailhead signboard at bottom of hill
+    const startY = physics.groundHeightAt(baseX, zStart);
+    const signTex = createSignboardTexture(title, hindiTitle, '#1e3a2f', '#fef08a', '#fbbf24', maxAnisotropy);
+    disposables.push(signTex);
+    const signPost = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.14, 3.6, 6)), concreteMat);
+    signPost.position.set(baseX + width * 0.68, startY + 1.8, zStart);
+    const signBoard = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(4.8, 1.35, 0.18)),
+      trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45 }))
+    );
+    signBoard.position.set(baseX + width * 0.68, startY + 3.25, zStart);
+    target.add(signPost, signBoard);
+    physics.addCircle(`trek_sign_${id}`, baseX + width * 0.68, zStart, 0.35, 4.0);
+  };
+
+  let jhTreeColliderIdx = 0;
   const queueDiverseTree = (x: number, z: number, scale = 1.0, seed = 0) => {
+    if (isOnTrekPath(x, z)) return;
     const y = physics.groundHeightAt(x, z);
     const kind = seed % 10;
     if (kind === 8) {
@@ -297,10 +598,11 @@ export function buildJharkhandWorld(
         _d.updateMatrix();
         bambooMatrices.push(_d.matrix.clone());
       }
+      physics.addCircle(`jh_bamboo_${jhTreeColliderIdx++}`, x, z, 0.85 * scale, 6.0 * scale);
       return;
     }
     if (kind === 9) {
-      // Fallen dry forest log
+      // Fallen dry forest log (low enough to step over — no blocking collider)
       _d.position.set(x, y + 0.3, z);
       _d.rotation.set(0, seed * 0.9, Math.PI * 0.5);
       _d.scale.set(0.75 * scale, 0.9 * scale, 0.75 * scale);
@@ -314,6 +616,7 @@ export function buildJharkhandWorld(
     _d.scale.set(scale * (kind === 7 ? 1.35 : 0.95), scale * (kind === 7 ? 0.9 : 1.1), scale * (kind === 7 ? 1.35 : 0.95));
     _d.updateMatrix();
     salTrunks.push(_d.matrix.clone());
+    physics.addCircle(`jh_tree_${jhTreeColliderIdx++}`, x, z, 0.48 * scale * (kind === 7 ? 1.3 : 1.0), 7.0 * scale);
 
     const crownTarget = kind === 6 ? palashCrowns : kind === 7 ? banyanCrowns : salCrowns;
     for (let t = 0; t < 2; t++) {
@@ -327,26 +630,205 @@ export function buildJharkhandWorld(
   };
 
   // =========================================================================
-  // GLOBAL CONNECTED HIGHWAY CORRIDORS (ALWAYS VISIBLE FOR HORIZON CONTINUITY)
+  // GLOBAL CONNECTED SPLINE HIGHWAYS, SERVICE ROADS, TUNNELS & INSTANCED LAMPS
   // =========================================================================
   const hwGroup = new THREE.Group();
   group.add(hwGroup);
-  addTerrainRoad(hwGroup, [[560, 0], [740, 0], [920, 60], [1060, 120]], 16, { guardrails: false });
+  const highwayLamps: RoadLampPlacement[] = [];
+  const serviceRoadMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3a404a, roughness: 0.9, metalness: 0.04 }));
+  const dividerMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.82 }));
+  const whiteStripeMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+  const splineOptsBase = {
+    surfaceMat: roadMat,
+    serviceMat: serviceRoadMat,
+    dividerMat,
+    curbMat: concreteMat,
+    yellowStripeMat: yellowLineMat,
+    whiteStripeMat,
+    disposables,
+    lampCollector: highwayLamps,
+  };
+
+  // 1) NH-39 Divided Spline Expressway (Chatra -> Ramgarh -> Ranchi) with Service Roads & Entry/Exit Ramps
+  buildSplineHighway(hwGroup, physics, [
+    [560, 0],
+    [660, 0],
+    [740, 0],
+    [850, 26],
+    [945, 72],
+    [1060, 120],
+  ], {
+    ...splineOptsBase,
+    width: 16,
+    hasDivider: true,
+    hasServiceRoads: true,
+    serviceWidth: 5.2,
+    serviceGap: 2.5,
+    lampSpacing: 32,
+  });
   addRiverBridge(hwGroup, 700, 0, 68, 16, 0, 0x186478); // Bridge across Damodar tributary
   addHighwayGantry(hwGroup, 740, 0, 'NH-39 · RAMGARH / RANCHI', 'राँची · पतरातू · हजारीबाग मार्ग', Math.PI * 0.5, '#15803d', 17.5);
-  // Latehar -> Lodh Falls Forest Track
-  addTerrainRoad(hwGroup, [[190, 470], [-12, 560], [-86, 650], [-140, 740]], 10, { dirt: true });
-  // Ramgarh -> Hazaribagh -> Giridih -> Deoghar -> Dumka Highway
-  addTerrainRoad(hwGroup, [[740, 0], [880, -240], [920, -480], [1080, -560], [1420, -480], [1840, -640], [2080, -760], [2260, -520], [2420, -340]], 15);
-  addTerrainRoad(hwGroup, [[560, -165], [920, -480]], 11);
-  addRiverBridge(hwGroup, 1250, -520, 74, 15, 0.25, 0x1a5e72);
-  addHighwayGantry(hwGroup, 900, -360, 'HAZARIBAGH · NH-33', 'हजारीबाग झील एवं पहाड़ी मार्ग', 0.16, '#0f766e', 16.5);
-  addHighwayGantry(hwGroup, 1950, -695, 'DEOGHAR · BABA DHAM', 'बाबा बैद्यनाथ धाम · देवघर', -0.45, '#b91c1c', 17.5);
-  // Ranchi -> Jamshedpur NH-33 Corridor
-  addTerrainRoad(hwGroup, [[950, 405], [1060, 520], [1060, 620], [1140, 620], [1280, 620], [1350, 480], [1460, 480]], 14);
+
+  // 2) Latehar -> Lodh Falls Forest Track (contoured smoothly down the plateau slope — no cliff cut!)
+  buildSplineHighway(hwGroup, physics, [
+    [190, 470],
+    [88, 520],
+    [-12, 595],
+    [-90, 668],
+    [-140, 740],
+  ], {
+    ...splineOptsBase,
+    surfaceMat: dirtMat,
+    width: 10.5,
+    hasDivider: false,
+    hasServiceRoads: false,
+    hasGuardrails: true,
+    lampSpacing: 46,
+  });
+
+  // 3) NH-33 TUNNEL #1 — Hazaribagh Ridge Tunnel (drive-through bore with entry portals, LED lights & wall collision)
+  buildMountainTunnel(hwGroup, physics, {
+    id: 'hazaribagh_ridge',
+    x1: 975,
+    z1: -470,
+    x2: 1185,
+    z2: -470,
+    width: 15.5,
+    height: 7.4,
+    floorY1: 1.8,
+    floorY2: 1.8,
+    title: 'HAZARIBAGH TUNNEL',
+    subtitle: 'हजारीबाग सुरंग · 210m',
+    maxAnisotropy,
+    roadMat,
+    concreteMat,
+    disposables,
+  });
+
+  // 4) NH-33 TUNNEL #2 — Parasnath Foothill Tunnel (eliminates climbing over 52.8m Parasnath peak!)
+  buildMountainTunnel(hwGroup, physics, {
+    id: 'parasnath_pass',
+    x1: 1475,
+    z1: -640,
+    x2: 1685,
+    z2: -640,
+    width: 15.5,
+    height: 7.4,
+    floorY1: 1.2,
+    floorY2: 1.2,
+    title: 'PARASNATH TUNNEL',
+    subtitle: 'पार्श्वनाथ सुरंग · 210m',
+    maxAnisotropy,
+    roadMat,
+    concreteMat,
+    disposables,
+  });
+
+  // 5) NH-33 Spline Highway Segments connecting smoothly into both tunnel portals & skirting Massanjore Hills
+  buildSplineHighway(hwGroup, physics, [
+    [740, 0],
+    [820, -145],
+    [885, -315],
+    [930, -430],
+    [975, -470],
+  ], {
+    ...splineOptsBase,
+    width: 15.5,
+    hasDivider: true,
+    hasServiceRoads: true,
+    serviceWidth: 4.8,
+    serviceGap: 2.2,
+    lampSpacing: 34,
+  });
+
+  buildSplineHighway(hwGroup, physics, [
+    [1185, -470],
+    [1275, -545],
+    [1385, -622],
+    [1475, -640],
+  ], {
+    ...splineOptsBase,
+    width: 15.5,
+    hasDivider: true,
+    hasGuardrails: true,
+    lampSpacing: 34,
+  });
+
+  // Bypass Baba Baidyanath Dham white courtyard cleanly via south Temple Chowk (2080, -708)
+  buildSplineHighway(hwGroup, physics, [
+    [1685, -640],
+    [1830, -680],
+    [1980, -706],
+    [2080, -708],
+    [2190, -650],
+    [2315, -455],
+    [2430, -252],
+  ], {
+    ...splineOptsBase,
+    width: 15.5,
+    hasDivider: true,
+    hasServiceRoads: false,
+    hasGuardrails: true,
+    lampSpacing: 36,
+  });
+
+  // Major highway junction roundabout chowks connecting corridors cleanly
+  addJunctionChowk(hwGroup, 740, 0, 18, 'RAMGARH JUNCTION', 'रामगढ़ चौराहा · NH-39/33');
+  addJunctionChowk(hwGroup, 920, -480, 15, 'HAZARIBAGH CHOWK', 'हजारीबाग चौक');
+  addJunctionChowk(hwGroup, 1060, 620, 16, 'RANCHI JUNCTION', 'राँची जंक्शन चौक');
+  addJunctionChowk(hwGroup, 1280, 620, 15, 'TAMAR CHOWK', 'तमाड़ चौक · NH-33');
+  addJunctionChowk(hwGroup, 2080, -708, 14, 'BABA DHAM CHOWK', 'बाबा धाम प्रवेश चौक');
+
+  addTerrainRoad(hwGroup, [[560, -165], [920, -445]], 11);
+  addHighwayGantry(hwGroup, 900, -360, 'HAZARIBAGH · NH-33', 'हजारीबाग सुरंग एवं पहाड़ी मार्ग', 0.16, '#0f766e', 16.5);
+  addHighwayGantry(hwGroup, 1950, -720, 'DEOGHAR · BABA DHAM', 'बाबा बैद्यनाथ धाम · देवघर', -0.45, '#b91c1c', 17.5);
+
+  // 6) Ranchi -> Jamshedpur NH-33 Divided Spline Corridor
+  buildSplineHighway(hwGroup, physics, [
+    [950, 405],
+    [1045, 515],
+    [1060, 620],
+    [1160, 620],
+    [1280, 620],
+    [1350, 495],
+    [1460, 480],
+  ], {
+    ...splineOptsBase,
+    width: 14.5,
+    hasDivider: true,
+    lampSpacing: 32,
+  });
   addTerrainRoad(hwGroup, [[1280, 620], [1420, 680]], 11);
-  addTerrainRoad(hwGroup, [[1280, 620], [1280, 780], [1280, 920], [1410, 960], [1480, 980], [1640, 1080], [1740, 1180], [1840, 1160], [1880, 1020]], 14);
-  addTerrainRoad(hwGroup, [[950, 405], [940, 620], [1060, 620]], 12);
+  buildSplineHighway(hwGroup, physics, [
+    [1280, 620],
+    [1280, 780],
+    [1295, 915],
+    [1410, 960],
+    [1510, 995],
+    [1640, 1080],
+    [1745, 1175],
+    [1840, 1155],
+    [1880, 1020],
+  ], {
+    ...splineOptsBase,
+    width: 14.5,
+    hasDivider: true,
+    hasServiceRoads: true,
+    serviceWidth: 4.5,
+    serviceGap: 2.0,
+    lampSpacing: 36,
+  });
+  buildSplineHighway(hwGroup, physics, [
+    [950, 405],
+    [940, 620],
+    [1060, 620],
+  ], {
+    ...splineOptsBase,
+    width: 12,
+    hasDivider: false,
+    hasGuardrails: true,
+    lampSpacing: 30,
+  });
   addRiverBridge(hwGroup, 1340, 940, 64, 14, -0.25, 0x1c6575);
   addHighwayGantry(hwGroup, 1640, 1080, 'JAMSHEDPUR · NH-33', 'टाटा नगर · जुबली पार्क · डिम्ना झील', -0.58, '#1e3a8a', 17.5);
 
@@ -382,23 +864,9 @@ export function buildJharkhandWorld(
     ], 11.5, { curbs: true, guardrails: true });
     addTerrainRoad(c, [[1060, 120], [940, 260]], 11, { curbs: true });
 
-    // Patratu Dam Reservoir & Spillway Concrete Dam Wall
-    const lake = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(78, 36)), makeWaterMat(0x0f5f78));
-    lake.rotation.x = -Math.PI / 2;
-    lake.position.set(PATRATU_DAM_ZONE.x + 18, 0.25, PATRATU_DAM_ZONE.z - 22);
-    c.add(lake);
-
-    const damWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(108, 12, 12)), concreteMat);
-    damWall.position.set(PATRATU_DAM_ZONE.x, 5.8, PATRATU_DAM_ZONE.z + 32);
-    damWall.castShadow = true;
-    c.add(damWall);
-    physics.addBox('patratu_dam_wall', PATRATU_DAM_ZONE.x, PATRATU_DAM_ZONE.z + 32, 108, 12, 12);
-
-    const damSignTex = createSignboardTexture('PATRATU DAM & VALLEY', 'पतरातू डैम एवं घाटी · रामगढ़', '#0c4a6e', '#fef08a', '#38bdf8', maxAnisotropy);
-    disposables.push(damSignTex);
-    const damSign = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(9.2, 2.2, 0.25)), trackMat(new THREE.MeshStandardMaterial({ map: damSignTex, roughness: 0.4 })));
-    damSign.position.set(PATRATU_DAM_ZONE.x, 14, PATRATU_DAM_ZONE.z + 32);
-    c.add(damSign);
+    // Patratu Dam Reservoir (north behind dam, stone-rimmed) + Real Spillway Hydro Dam (no plain white box!)
+    addEmbankedLake(c, PATRATU_DAM_ZONE.x + 6, PATRATU_DAM_ZONE.z - 62, 54, 0x0f5f78);
+    buildHydroDam(c, 'patratu', PATRATU_DAM_ZONE.x, PATRATU_DAM_ZONE.z, 98, 12, 'PATRATU DAM & VALLEY', 'पतरातू डैम एवं घाटी · रामगढ़');
 
     for (let i = 0; i < 65; i++) {
       const a = i * 2.3999;
@@ -408,6 +876,17 @@ export function buildJharkhandWorld(
       if (Math.hypot(tx - PATRATU_DAM_ZONE.x - 18, tz - PATRATU_DAM_ZONE.z + 22) < 82) continue;
       queueDiverseTree(tx, tz, 0.9 + (i % 5) * 0.14, i + 40);
     }
+    buildMountainTrekPath(
+      c,
+      'patratu',
+      940,
+      405,
+      298,
+      6.6,
+      7.5,
+      'PATRATU RIDGE TREK',
+      'पतरातू घाटी पैदल मार्ग'
+    );
   }
 
   // =========================================================================
@@ -463,6 +942,18 @@ export function buildJharkhandWorld(
       }
       c.add(jg);
       physics.addBox('ranchi_jagannath', jx, jz - 2, 14, 14, 24);
+      physics.addFloor('jagannath_courtyard', jx, jz, 36, 34, jy + 2.1, 2.4);
+      buildMountainTrekPath(
+        c,
+        'jagannath',
+        jx,
+        jz + 70,
+        jz + 20,
+        6.8,
+        2.5,
+        'JAGANNATH HILL PATH',
+        'जगन्नाथ पहाड़ी मार्ग · सीढ़ियाँ'
+      );
     }
 
     // B. DEORI MANDIR, TAMAR (Ref #1: Vibrant coral-red, turquoise, gold & white scalloped dome!)
@@ -571,13 +1062,11 @@ export function buildJharkhandWorld(
   {
     const c = makeChunk('hazaribagh', 990, -520, 580);
     addElevationMesh(c, HAZARIBAGH_HILL_ZONE.x, HAZARIBAGH_HILL_ZONE.z, 300, 280, 28, 28);
-    const hzLake = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(66, 32)), makeWaterMat(0x126e82));
-    hzLake.rotation.x = -Math.PI / 2;
-    hzLake.position.set(HAZARIBAGH_LAKE_ZONE.x, 0.2, HAZARIBAGH_LAKE_ZONE.z);
-    c.add(hzLake);
-    const pier = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(24, 0.7, 5.5)), concreteMat);
-    pier.position.set(HAZARIBAGH_LAKE_ZONE.x, 0.9, HAZARIBAGH_LAKE_ZONE.z + 58);
+    addEmbankedLake(c, HAZARIBAGH_LAKE_ZONE.x, HAZARIBAGH_LAKE_ZONE.z, HAZARIBAGH_LAKE_ZONE.radius, 0x126e82);
+    const pier = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(20, 0.7, 5.2)), concreteMat);
+    pier.position.set(HAZARIBAGH_LAKE_ZONE.x, 0.72, HAZARIBAGH_LAKE_ZONE.z + HAZARIBAGH_LAKE_ZONE.radius - 6);
     c.add(pier);
+    physics.addFloor('hz_lake_pier', HAZARIBAGH_LAKE_ZONE.x, HAZARIBAGH_LAKE_ZONE.z + HAZARIBAGH_LAKE_ZONE.radius - 6, 20, 5.2, 1.07, 1.2);
     for (let i = 0; i < 55; i++) {
       const a = i * 2.3999;
       const r = 34 + Math.sqrt(i) * 16;
@@ -586,6 +1075,17 @@ export function buildJharkhandWorld(
       if (Math.hypot(tx - HAZARIBAGH_LAKE_ZONE.x, tz - HAZARIBAGH_LAKE_ZONE.z) < 70) continue;
       queueDiverseTree(tx, tz, 0.95 + (i % 4) * 0.15, i + 220);
     }
+    buildMountainTrekPath(
+      c,
+      'canary',
+      HAZARIBAGH_HILL_ZONE.x,
+      HAZARIBAGH_HILL_ZONE.z + 140,
+      HAZARIBAGH_HILL_ZONE.z + 22,
+      6.4,
+      8.0,
+      'CANARY HILL TREK',
+      'कैनरी हिल ट्रैकिंग पथ'
+    );
   }
 
   // =========================================================================
@@ -624,12 +1124,24 @@ export function buildJharkhandWorld(
     templeFlags.push(flag);
     c.add(pg);
     physics.addBox('parasnath_temple', px, pz, 28, 22, 18);
+    physics.addFloor('parasnath_plinth', px, pz, 36, 28, py + 2.5, 2.8);
 
     for (let i = 0; i < 65; i++) {
       const a = i * 2.3999;
       const r = 42 + Math.sqrt(i) * 18;
       queueDiverseTree(px + Math.cos(a) * r, pz + Math.sin(a) * r, 0.92 + (i % 4) * 0.14, i + 320);
     }
+    buildMountainTrekPath(
+      c,
+      'parasnath',
+      px,
+      pz + 200,
+      pz + 22,
+      7.2,
+      11.0,
+      'PARASNATH TREK TRAIL',
+      'पारसनाथ शिखरजी पदयात्रा मार्ग'
+    );
   }
 
   // =========================================================================
@@ -699,6 +1211,7 @@ export function buildJharkhandWorld(
     }
     c.add(bg);
     physics.addBox('baidyanath_main', bx, bz, 15, 15, 24);
+    physics.addFloor('baidyanath_courtyard', bx, bz, 72, 66, 0.42, 1.6);
   }
 
   // =========================================================================
@@ -709,21 +1222,9 @@ export function buildJharkhandWorld(
     addElevationMesh(c, 2420, -340, 380, 320, 28, 28);
     const mx = MASSANJORE_DAM_ZONE.x;
     const mz = MASSANJORE_DAM_ZONE.z;
-    const res = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(86, 36)), makeWaterMat(0x0c5b75));
-    res.rotation.x = -Math.PI / 2;
-    res.position.set(mx - 20, 0.25, mz - 32);
-    c.add(res);
-    // Tall arched concrete spillway wall + drivable roadway deck
-    const wall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(128, 18, 14)), concreteMat);
-    wall.position.set(mx, 8.8, mz + 24);
-    wall.castShadow = true;
-    c.add(wall);
-    physics.addBox('massanjore_wall', mx, mz + 24, 128, 14, 18);
-    const mTex = createSignboardTexture('MASSANJORE DAM', 'मसानजोर डैम · दुमका', '#0f766e', '#fef08a', '#38bdf8', maxAnisotropy);
-    disposables.push(mTex);
-    const mSign = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(10, 2.4, 0.3)), trackMat(new THREE.MeshStandardMaterial({ map: mTex, roughness: 0.4 })));
-    mSign.position.set(mx, 20.5, mz + 24);
-    c.add(mSign);
+    // Massanjore Dam Reservoir (north behind dam, stone-rimmed) + Real Spillway Hydro Dam!
+    addEmbankedLake(c, mx, mz - 76, 68, 0x0c5b75);
+    buildHydroDam(c, 'massanjore', mx, mz + 10, 118, 16, 'MASSANJORE DAM', 'मसानजोर डैम · दुमका');
   }
 
   // =========================================================================
@@ -751,10 +1252,7 @@ export function buildJharkhandWorld(
     addHighwayGantry(c, TATA_ZOO_ZONE.x, TATA_ZOO_ZONE.z + 24, 'TATA STEEL ZOO', 'टाटा स्टील चिड़ियाघर · जमशेदपुर', 0, '#14532d', 15.5);
 
     // Dimna Lake & Dalma Hills backdrop
-    const dLake = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(72, 34)), makeWaterMat(0x0d617a));
-    dLake.rotation.x = -Math.PI / 2;
-    dLake.position.set(DIMNA_LAKE_ZONE.x, 0.22, DIMNA_LAKE_ZONE.z);
-    c.add(dLake);
+    addEmbankedLake(c, DIMNA_LAKE_ZONE.x, DIMNA_LAKE_ZONE.z, 70, 0x0d617a);
 
     for (let i = 0; i < 56; i++) {
       const a = i * 2.3999;
@@ -793,6 +1291,18 @@ export function buildJharkhandWorld(
   flushInst(new THREE.CylinderGeometry(0.16, 0.24, 8.8, 6), bambooMat, bambooMatrices, false);
   flushInst(new THREE.CylinderGeometry(0.32, 0.36, 4.6, 6), trunkMat, logMatrices, false);
 
+  // Instanced trekking trail stone slabs + timber handrail posts across all Jharkhand hills
+  const trekSlabMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xb5a38b, roughness: 0.92 }));
+  const trekPostMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c3d28, roughness: 0.94 }));
+  flushInst(new THREE.BoxGeometry(1, 1, 1), trekSlabMat, trekSlabMats, false);
+  flushInst(new THREE.BoxGeometry(1, 1, 1), trekPostMat, trekPostMats, false);
+
+  // Single instanced batch of small evenly spaced street lamps across ALL Jharkhand spline highways
+  const highwayLampBulbMat =
+    sharedLampBulbMat ??
+    trackMat(new THREE.MeshStandardMaterial({ color: 0xfff3d0, emissive: 0xffc66d, emissiveIntensity: 0.0 }));
+  const highwayGlowMat = buildInstancedRoadLamps(hwGroup, highwayLamps, highwayLampBulbMat, disposables);
+
   return {
     group,
     chunks,
@@ -801,6 +1311,7 @@ export function buildJharkhandWorld(
     templeFlags,
     asphaltMaterials,
     waterMaterials,
+    lampGlowMaterials: [highwayGlowMat],
     dispose: () => {
       for (const d of disposables) d.dispose();
     },

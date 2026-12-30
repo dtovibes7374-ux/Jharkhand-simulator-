@@ -73,11 +73,11 @@ export const RANCHI_EXPANSION_PIN = { x: 445, z: 215, radius: 26 };
 // Latehar
 export const LODH_FALLS_ZONE = { x: -140, z: 740, radius: 42 };
 // Hazaribagh
-export const HAZARIBAGH_LAKE_ZONE = { x: 920, z: -480, radius: 64 };
+export const HAZARIBAGH_LAKE_ZONE = { x: 822, z: -605, radius: 52 };
 export const HAZARIBAGH_HILL_ZONE = { x: 1080, z: -560, radius: 62 };
 // Ramgarh
 export const PATRATU_VALLEY_ZONE = { x: 940, z: 260, radius: 75 };
-export const PATRATU_DAM_ZONE = { x: 1060, z: 120, radius: 78 };
+export const PATRATU_DAM_ZONE = { x: 1060, z: 120, radius: 56 };
 // Ranchi Region
 export const JAGANNATH_TEMPLE_ZONE = { x: 940, z: 620, radius: 44 };
 export const ROCK_GARDEN_ZONE = { x: 1060, z: 520, radius: 42 };
@@ -168,11 +168,11 @@ export const LANDMARKS: LandmarkDef[] = [
   // Latehar
   { id: 'lodh_wf', name: 'Lodh Falls (Latehar)', hindiName: 'लोध जलप्रपात, लातेहार', x: -140, z: 740, radius: 48, color: '#0ea5e9', category: 'waterfall', district: 'latehar' },
   // Hazaribagh
-  { id: 'hazaribagh_lake', name: 'Hazaribagh Lake', hindiName: 'हजारीबाग झील', x: 920, z: -480, radius: 64, color: '#06b6d4', category: 'lake', district: 'hazaribagh' },
+  { id: 'hazaribagh_lake', name: 'Hazaribagh Lake', hindiName: 'हजारीबाग झील', x: 822, z: -605, radius: 52, color: '#06b6d4', category: 'lake', district: 'hazaribagh' },
   { id: 'hazaribagh_hill', name: 'Hazaribagh Forest & Hill', hindiName: 'हजारीबाग पहाड़ी व वन', x: 1080, z: -560, radius: 62, color: '#22c55e', category: 'hill', district: 'hazaribagh' },
   // Ramgarh
   { id: 'patratu_valley', name: 'Patratu Valley Ghat', hindiName: 'पतरातू घाटी, रामगढ़', x: 940, z: 260, radius: 75, color: '#4ade80', category: 'hill', district: 'ramgarh' },
-  { id: 'patratu_dam', name: 'Patratu Dam & Reservoir', hindiName: 'पतरातू डैम, रामगढ़', x: 1060, z: 120, radius: 78, color: '#0284c7', category: 'dam', district: 'ramgarh' },
+  { id: 'patratu_dam', name: 'Patratu Dam & Reservoir', hindiName: 'पतरातू डैम, रामगढ़', x: 1060, z: 120, radius: 56, color: '#0284c7', category: 'dam', district: 'ramgarh' },
   // Ranchi Region
   { id: 'jagannath_ranchi', name: 'Jagannath Temple (Ranchi)', hindiName: 'जगन्नाथ मंदिर, राँची', x: 940, z: 620, radius: 48, color: '#f59e0b', category: 'temple', district: 'ranchi' },
   { id: 'rock_garden', name: 'Rock Garden (Ranchi)', hindiName: 'रॉक गार्डन, राँची', x: 1060, z: 520, radius: 46, color: '#a8a29e', category: 'park', district: 'ranchi' },
@@ -184,9 +184,9 @@ export const LANDMARKS: LandmarkDef[] = [
   // Giridih
   { id: 'parasnath_hill', name: 'Parasnath Hill / Shikharji', hindiName: 'पारसनाथ पहाड़ी / शिखरजी, गिरिडीह', x: 1580, z: -480, radius: 85, color: '#fb923c', category: 'hill', district: 'giridih' },
   // Deoghar
-  { id: 'baidyanath_dham', name: 'Baba Baidyanath Dham', hindiName: 'बाबा बैद्यनाथ धाम, देवघर', x: 2080, z: -760, radius: 78, color: '#fef08a', category: 'temple', district: 'deoghar' },
+  { id: 'baidyanath_dham', name: 'Baba Baidyanath Dham', hindiName: 'बाबा बैद्यनाथ धाम, देवघर', x: 2080, z: -722, radius: 78, color: '#fef08a', category: 'temple', district: 'deoghar' },
   // Dumka
-  { id: 'massanjore_dam', name: 'Massanjore Dam (Dumka)', hindiName: 'मसानजोर डैम, दुमका', x: 2420, z: -340, radius: 86, color: '#0284c7', category: 'dam', district: 'dumka' },
+  { id: 'massanjore_dam', name: 'Massanjore Dam (Dumka)', hindiName: 'मसानजोर डैम, दुमका', x: 2430, z: -252, radius: 72, color: '#0284c7', category: 'dam', district: 'dumka' },
   // Jamshedpur (East Singhbhum)
   { id: 'jubilee_park', name: 'Jubilee Park (Jamshedpur)', hindiName: 'जुबली पार्क, जमशेदपुर', x: 1740, z: 1180, radius: 60, color: '#4ade80', category: 'park', district: 'jamshedpur' },
   { id: 'tata_zoo', name: 'Tata Steel Zoological Park', hindiName: 'टाटा स्टील चिड़ियाघर, जमशेदपुर', x: 1840, z: 1160, radius: 54, color: '#a3e635', category: 'zoo', district: 'jamshedpur' },

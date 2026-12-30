@@ -121,7 +121,9 @@ export class CameraController {
     const rawY = Math.max(1.2, focusPos.y + heightOff + Math.sin(this.pitch) * dist * 0.45);
 
     const clamped = physics.clampCamera(focusPos.x, focusPos.z, rawX, rawZ, 1.0);
-    _desiredPos.set(clamped.x, rawY, clamped.z);
+    const camGroundY = physics.groundHeightAt(clamped.x, clamped.z);
+    const safeY = Math.max(rawY, camGroundY + 1.05);
+    _desiredPos.set(clamped.x, safeY, clamped.z);
 
     if (!this.initialized) {
       camera.position.copy(_desiredPos);

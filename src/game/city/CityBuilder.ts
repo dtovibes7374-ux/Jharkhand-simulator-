@@ -102,31 +102,39 @@ export function buildDaltonganjCity(
     group.add(fm);
   }
 
-  // Rolling Jharkhand horizon hills & layered mountain ring
-  const hillGeo = trackGeo(new THREE.ConeGeometry(62, 34, 9));
-  const hillMatA = trackMat(new THREE.MeshStandardMaterial({ color: 0x3f5634, roughness: 0.98, metalness: 0 }));
-  const hillMatB = trackMat(new THREE.MeshStandardMaterial({ color: 0x4c6343, roughness: 0.98, metalness: 0 }));
-  const hillSpots: [number, number, number, number][] = [
-    [-310, -260, 2.5, 1.7],
-    [-140, -320, 2.8, 1.9],
-    [80, -330, 2.6, 1.8],
-    [320, -350, 2.7, 2.1],
-    [540, -340, 2.8, 2.0],
-    [840, -180, 2.6, 2.0],
-    [860, 40, 2.8, 1.9],
-    [840, 220, 2.6, 1.8],
-    [600, 350, 2.9, 1.8],
-    [160, 350, 3.0, 1.7],
-    [-90, 330, 2.6, 1.8],
-    [-310, 240, 2.7, 1.7],
-    [-340, 20, 2.4, 1.5],
-    [-260, -100, 2.0, 1.6],
+  // Rolling Jharkhand horizon hills — TRUE heightfield meshes sharing exact geometry with physics.groundHeightAt()!
+  // Zero mismatched cone/circle colliders and cleared completely off all highways & Palashpur Village.
+  const horizonHillDefs: { id: string; x: number; z: number; outerR: number; flatR: number; peak: number }[] = [
+    { id: 'hz_nw1', x: -360, z: -320, outerR: 115, flatR: 20, peak: 28 },
+    { id: 'hz_n1', x: -140, z: -375, outerR: 120, flatR: 22, peak: 30 },
+    { id: 'hz_n2', x: 80, z: -375, outerR: 118, flatR: 22, peak: 28 },
+    { id: 'hz_n3', x: 225, z: -415, outerR: 110, flatR: 18, peak: 32 },
+    { id: 'hz_n4', x: 680, z: -680, outerR: 115, flatR: 20, peak: 32 },
+    { id: 'hz_e1', x: 1030, z: -245, outerR: 98, flatR: 16, peak: 26 },
+    { id: 'hz_se1', x: 760, z: 545, outerR: 95, flatR: 16, peak: 24 },
+    { id: 'hz_s1', x: 430, z: 525, outerR: 96, flatR: 16, peak: 24 },
+    { id: 'hz_sw1', x: -260, z: 455, outerR: 102, flatR: 18, peak: 26 },
+    { id: 'hz_w1', x: -515, z: 240, outerR: 95, flatR: 16, peak: 24 },
+    { id: 'hz_w2', x: -405, z: -185, outerR: 92, flatR: 16, peak: 22 },
   ];
-  hillSpots.forEach(([hx, hz, sx, sy], idx) => {
-    const h = new THREE.Mesh(hillGeo, idx % 2 === 0 ? hillMatA : hillMatB);
-    h.position.set(hx, 12 * sy, hz);
-    h.scale.set(sx, sy, sx * 0.85);
-    group.add(h);
+  const hillMatA = trackMat(new THREE.MeshStandardMaterial({ map: textures.grassMap, color: 0x456338, roughness: 0.96, metalness: 0 }));
+  const hillMatB = trackMat(new THREE.MeshStandardMaterial({ map: textures.grassMap, color: 0x526e44, roughness: 0.96, metalness: 0 }));
+  horizonHillDefs.forEach((hd, idx) => {
+    physics.addHill(hd.id, hd.x, hd.z, hd.outerR, hd.flatR, hd.peak);
+    const span = hd.outerR * 2.1;
+    const hGeo = trackGeo(new THREE.PlaneGeometry(span, span, 20, 20));
+    hGeo.rotateX(-Math.PI / 2);
+    const pos = hGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const wx = hd.x + pos.getX(i);
+      const wz = hd.z + pos.getZ(i);
+      pos.setY(i, physics.groundHeightAt(wx, wz));
+    }
+    hGeo.computeVertexNormals();
+    const hMesh = new THREE.Mesh(hGeo, idx % 2 === 0 ? hillMatA : hillMatB);
+    hMesh.position.set(hd.x, -0.02, hd.z);
+    hMesh.receiveShadow = true;
+    group.add(hMesh);
   });
 
   // Soft sky cloud planes
@@ -698,8 +706,15 @@ export function buildDaltonganjCity(
     }
   }
   // Outer East Avenue & House Avenue lights
-  for (let z = -110; z <= 140; z += 45) lampPositions.push([158.5, z, 1]);
-  for (let x = -90; x <= 140; x += 46) lampPositions.push([x, 155, -1]);
+  for (let z = -110; z <= 140; z += 32) lampPositions.push([158.5, z, 1]);
+  for (let x = -90; x <= 140; x += 32) lampPositions.push([x, 155, -1]);
+  // Evenly spaced lamps along all East-West city roads (avoiding NS intersections)
+  for (const rz of EW_ROADS) {
+    for (let x = -112; x <= 128; x += 28) {
+      if (NS_ROADS.some((nx) => Math.abs(x - nx) < 12)) continue;
+      lampPositions.push([x, rz + ROAD_WIDTH * 0.5 + 1.2, -1]);
+    }
+  }
 
   const lampPostGeo = trackGeo(new THREE.CylinderGeometry(0.07, 0.1, 6.2, 6));
   const lampArmGeo = trackGeo(new THREE.BoxGeometry(1.4, 0.08, 0.08));
@@ -799,6 +814,7 @@ export function buildDaltonganjCity(
     dummy.scale.set(sc, sc, sc);
     dummy.updateMatrix();
     instTrunks.setMatrixAt(i, dummy.matrix);
+    physics.addCircle(`city_tree_${i}`, tx, tz, 0.42 * sc, 4.2 * sc);
 
     // Two diverging structural branches per tree
     for (let b = 0; b < 2; b++) {

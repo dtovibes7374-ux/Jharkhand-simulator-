@@ -37,6 +37,86 @@ import {
   PWAInstallButton,
 } from '../pwa/PWAInstallButton';
 
+declare global {
+  interface Window {
+    JharkhandAndroid?: {
+      exitApp?: () => void;
+    };
+  }
+}
+
+function performSafeExit(
+  pushNotification: (msg: string, kind?: 'info' | 'success' | 'warning') => void,
+  setScreen: (s: 'intro' | 'login' | 'loading' | 'menu' | 'playing' | 'paused') => void
+) {
+  gameActions.saveNow?.();
+  pushNotification('Progress saved! Exiting JHARKHAND LIFE...', 'success');
+  window.setTimeout(() => {
+    if (typeof window.JharkhandAndroid?.exitApp === 'function') {
+      window.JharkhandAndroid.exitApp();
+      return;
+    }
+    setScreen('intro');
+    pushNotification('Progress saved. You can safely close this tab/window.', 'info');
+  }, 150);
+}
+
+function ExitConfirmModal({
+  open,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4 pointer-events-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Exit Game Confirmation"
+    >
+      <div className="w-full max-w-xs rounded-2xl border border-red-500/45 bg-slate-950 p-5 shadow-2xl space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-black text-white flex items-center gap-2">
+            <LogOut className="w-4 h-4 text-red-400" />
+            Exit Game?
+          </h3>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-lg bg-white/10 p-1.5 text-slate-300 hover:text-white"
+            aria-label="Cancel exit"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <p className="text-xs leading-relaxed text-slate-300">
+          क्या आप गेम बंद करना चाहते हैं? बंद करने से पहले आपकी पूरी progress सुरक्षित save कर दी जाएगी।
+        </p>
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-[42px] rounded-xl border border-white/15 bg-white/10 text-xs font-bold text-slate-200 hover:bg-white/20"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="min-h-[42px] rounded-xl bg-red-600 hover:bg-red-500 text-xs font-black text-white"
+          >
+            Save &amp; Exit
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function MainMenuOverlay() {
   const screen = useGameStore((s) => s.screen);
   const overlay = useGameStore((s) => s.overlay);
@@ -48,7 +128,27 @@ export function MainMenuOverlay() {
   const loadFromStorage = useGameStore((s) => s.loadFromStorage);
   const pushNotification = useGameStore((s) => s.pushNotification);
 
+  const [confirmExit, setConfirmExit] = useState(false);
+
   if (screen !== 'menu' || overlay !== 'none') return null;
+
+  const handleResume = () => {
+    gameActions.unlockAudio?.();
+    gameActions.playClick?.();
+    if (hasSave) {
+      const loaded = loadFromStorage();
+      if (loaded) {
+        gameActions.restoreSave?.(loaded);
+        pushNotification('Game Resumed from Saved Progress', 'success');
+      }
+    }
+    setScreen('playing');
+  };
+
+  const handleSave = () => {
+    gameActions.playClick?.();
+    gameActions.saveNow?.();
+  };
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-between p-4 sm:p-10 pointer-events-auto bg-gradient-to-t from-[#0d1117]/92 via-[#0d1117]/35 to-[#0d1117]/55">
@@ -74,6 +174,15 @@ export function MainMenuOverlay() {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
+            onClick={handleResume}
+            className="min-h-[48px] px-7 py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-display text-xl font-bold tracking-wide flex items-center gap-2 active:scale-95 transition-transform"
+          >
+            <Play className="w-5 h-5 fill-current" />
+            {hasSave ? 'RESUME' : 'START GAME'}
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               gameActions.unlockAudio?.();
               gameActions.playClick?.();
@@ -83,36 +192,37 @@ export function MainMenuOverlay() {
                 gameActions.startStoryIntro?.();
               }
             }}
-            className="min-h-[48px] px-7 py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-display text-xl font-bold tracking-wide flex items-center gap-2 active:scale-95 transition-transform"
+            className="min-h-[48px] px-4 py-3 rounded-lg hud-surface-strong text-white hover:bg-white/15 text-sm font-semibold whitespace-nowrap"
           >
-            <Play className="w-5 h-5 fill-current" />
-            START GAME
+            NEW / PLAY
           </button>
 
-          {hasSave && (
-            <button
-              type="button"
-              onClick={() => {
-                gameActions.unlockAudio?.();
-                gameActions.playClick?.();
-                const loaded = loadFromStorage();
-                if (loaded) {
-                  gameActions.restoreSave?.(loaded);
-                  pushNotification('Save Game Loaded', 'success');
-                }
-                setScreen('playing');
-              }}
-              className="min-h-[48px] px-5 py-3 rounded-lg hud-surface-strong text-white hover:bg-white/15 text-sm font-semibold whitespace-nowrap"
-            >
-              CONTINUE
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleSave}
+            className="min-h-[48px] px-4 py-3 rounded-lg bg-emerald-600/85 hover:bg-emerald-500 text-white text-sm font-bold flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Save className="w-4 h-4" />
+            SAVE
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setOverlay('story')} className="min-h-[42px] px-3.5 rounded-lg bg-amber-600/90 hover:bg-amber-500 text-slate-950 text-xs font-black flex items-center gap-1.5">
             <Play className="w-3.5 h-3.5 fill-current" />
             STORY MODE
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              gameActions.unlockAudio?.();
+              gameActions.playClick?.();
+              gameActions.teleportToPalashpur?.();
+            }}
+            className="min-h-[42px] px-3.5 rounded-lg bg-orange-600/90 hover:bg-orange-500 text-white text-xs font-black flex items-center gap-1.5"
+          >
+            <Sun className="w-3.5 h-3.5" />
+            पलाशपुर PREVIEW
           </button>
           <button type="button" onClick={() => setOverlay('profile')} className="min-h-[42px] px-3.5 rounded-lg hud-surface text-slate-100 hover:bg-white/15 text-xs font-semibold flex items-center gap-1.5">
             <User className="w-4 h-4 text-amber-400" />
@@ -134,12 +244,21 @@ export function MainMenuOverlay() {
             <SettingsIcon className="w-4 h-4 text-amber-400" />
             SETTINGS
           </button>
-          <button type="button" onClick={() => setScreen('intro')} className="min-h-[42px] px-3.5 rounded-lg hud-surface text-red-300 hover:bg-red-950/50 text-xs font-semibold flex items-center gap-1.5">
+          <button type="button" onClick={() => setConfirmExit(true)} className="min-h-[42px] px-3.5 rounded-lg bg-red-950/75 border border-red-500/45 text-red-200 hover:bg-red-800/75 text-xs font-bold flex items-center gap-1.5">
             <LogOut className="w-4 h-4" />
-            EXIT
+            EXIT GAME
           </button>
         </div>
       </div>
+
+      <ExitConfirmModal
+        open={confirmExit}
+        onCancel={() => setConfirmExit(false)}
+        onConfirm={() => {
+          setConfirmExit(false);
+          performSafeExit(pushNotification, setScreen);
+        }}
+      />
     </div>
   );
 }
@@ -149,6 +268,8 @@ export function PauseMenuOverlay() {
   const overlay = useGameStore((s) => s.overlay);
   const setScreen = useGameStore((s) => s.setScreen);
   const setOverlay = useGameStore((s) => s.setOverlay);
+  const pushNotification = useGameStore((s) => s.pushNotification);
+  const [confirmExit, setConfirmExit] = useState(false);
 
   if (screen !== 'paused' || overlay !== 'none') return null;
 
@@ -174,6 +295,18 @@ export function PauseMenuOverlay() {
           Story Mode (6 Episodes · Koyla Nagari)
         </button>
 
+        <button
+          type="button"
+          onClick={() => {
+            gameActions.playClick?.();
+            gameActions.teleportToPalashpur?.();
+          }}
+          className="min-h-[40px] rounded-lg bg-orange-600/90 hover:bg-orange-500 text-white text-xs font-black flex items-center justify-center gap-1.5"
+        >
+          <Sun className="w-3.5 h-3.5" />
+          Preview: पलाशपुर गाँव (Prototype)
+        </button>
+
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={() => setOverlay('map')} className="min-h-[40px] rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center justify-center gap-1.5"><MapIcon className="w-4 h-4" />Map</button>
           <button type="button" onClick={() => setOverlay('garage')} className="min-h-[40px] rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center justify-center gap-1.5"><Car className="w-4 h-4" />Garage</button>
@@ -192,16 +325,29 @@ export function PauseMenuOverlay() {
           <AndroidExportButton compact />
         </div>
 
-        <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/10">
-          <button type="button" onClick={() => { gameActions.resetGame?.(); gameActions.startStoryIntro?.(); }} className="min-h-[40px] rounded-lg bg-white/10 hover:bg-red-500/30 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1">
+        <div className="grid grid-cols-3 gap-2 pt-1 border-t border-white/10">
+          <button type="button" onClick={() => { gameActions.resetGame?.(); gameActions.startStoryIntro?.(); }} className="min-h-[40px] rounded-lg bg-white/10 hover:bg-amber-500/30 text-slate-200 text-[11px] font-semibold flex items-center justify-center gap-1">
             <RotateCcw className="w-3.5 h-3.5" />
-            New Game
+            New
           </button>
-          <button type="button" onClick={() => { gameActions.playClick?.(); setScreen('menu'); }} className="min-h-[40px] rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-semibold">
-            Main Menu
+          <button type="button" onClick={() => { gameActions.playClick?.(); setScreen('menu'); }} className="min-h-[40px] rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-[11px] font-semibold">
+            Menu
+          </button>
+          <button type="button" onClick={() => setConfirmExit(true)} className="min-h-[40px] rounded-lg bg-red-950/75 border border-red-500/45 hover:bg-red-800/75 text-red-200 text-[11px] font-bold flex items-center justify-center gap-1">
+            <LogOut className="w-3.5 h-3.5" />
+            Exit
           </button>
         </div>
       </div>
+
+      <ExitConfirmModal
+        open={confirmExit}
+        onCancel={() => setConfirmExit(false)}
+        onConfirm={() => {
+          setConfirmExit(false);
+          performSafeExit(pushNotification, setScreen);
+        }}
+      />
     </div>
   );
 }

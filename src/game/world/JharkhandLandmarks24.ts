@@ -106,39 +106,76 @@ export function buildJharkhandLandmarks24(
     })
   );
 
-  // ==================== 1. CONNECTING HIGHWAY STRIPS FOR ALL 14 NEW DISTRICTS ====================
+  // ==================== 1. CONNECTING TERRAIN-CONFORMING HIGHWAY LINKS FOR ALL 14 NEW DISTRICTS ====================
   const hwGroup = makeChunk('hw_24_links', 1300, 180, 2600);
-  const hwEdgeGeo = trackGeo(new THREE.BoxGeometry(11, 0.08, 1));
-  const hwMarkGeo = trackGeo(new THREE.BoxGeometry(0.32, 0.11, 1));
+  const forbiddenZones = [
+    { x: 2080, z: -760, r: 44 }, // Baba Baidyanath Dham white courtyard
+    { x: 822, z: -605, r: 58 },  // Hazaribagh Lake
+    { x: 1066, z: 58, r: 60 },   // Patratu Dam Reservoir
+    { x: 2420, z: -416, r: 74 }, // Massanjore Dam Reservoir
+    { x: 1880, z: 1020, r: 76 }, // Dimna Lake
+    { x: 940, z: 620, r: 28 },   // Jagannath Temple courtyard
+  ];
+  const isBlockedRoadPoint = (x: number, z: number) =>
+    forbiddenZones.some((fz) => Math.hypot(x - fz.x, z - fz.z) < fz.r);
+
+  const hwEdgeGeo = trackGeo(new THREE.BoxGeometry(11, 0.28, 1));
+  const hwMarkGeo = trackGeo(new THREE.BoxGeometry(0.32, 0.31, 1));
   for (const edge of ROAD_GRAPH_EDGES) {
     if (!NEW_HIGHWAY_NODE_IDS.has(edge.a.id) && !NEW_HIGHWAY_NODE_IDS.has(edge.b.id)) continue;
     const dx = edge.b.x - edge.a.x;
     const dz = edge.b.z - edge.a.z;
-    const len = Math.hypot(dx, dz);
-    if (len < 1) continue;
-    const mx = (edge.a.x + edge.b.x) * 0.5;
-    const mz = (edge.a.z + edge.b.z) * 0.5;
+    const totalLen = Math.hypot(dx, dz);
+    if (totalLen < 2) continue;
+
+    // Subdivide road into ~26m terrain-following segments so roads NEVER cut through hills or end underground!
+    const segs = Math.max(1, Math.min(24, Math.ceil(totalLen / 26)));
     const yaw = Math.atan2(dx, dz);
+    for (let s = 0; s < segs; s++) {
+      const t0 = s / segs;
+      const t1 = (s + 1) / segs;
+      const x0 = edge.a.x + dx * t0;
+      const z0 = edge.a.z + dz * t0;
+      const x1 = edge.a.x + dx * t1;
+      const z1 = edge.a.z + dz * t1;
+      const mx = (x0 + x1) * 0.5;
+      const mz = (z0 + z1) * 0.5;
+      // Skip segments cutting through temples or reservoirs
+      if (isBlockedRoadPoint(mx, mz)) continue;
 
-    const road = new THREE.Mesh(hwEdgeGeo, roadMat);
-    road.scale.set(1, 1, len);
-    road.position.set(mx, 0.03, mz);
-    road.rotation.y = yaw;
-    road.receiveShadow = true;
-    hwGroup.add(road);
+      const y0 = physics.groundHeightAt(x0, z0);
+      const y1 = physics.groundHeightAt(x1, z1);
+      const my = Math.max(0.06, (y0 + y1) * 0.5 + 0.06);
+      const segLen = Math.hypot(x1 - x0, z1 - z0);
+      const dy = y1 - y0;
+      const slopeLen = Math.hypot(segLen, dy);
+      const pitch = -Math.atan2(dy, Math.max(0.5, segLen));
 
-    const center = new THREE.Mesh(hwMarkGeo, dashLineMat);
-    center.scale.set(1, 1, len * 0.96);
-    center.position.set(mx, 0.04, mz);
-    center.rotation.y = yaw;
-    hwGroup.add(center);
+      const road = new THREE.Mesh(hwEdgeGeo, roadMat);
+      road.scale.set(1, 1, slopeLen + 0.6);
+      road.position.set(mx, my, mz);
+      road.rotation.order = 'YXZ';
+      road.rotation.y = yaw;
+      road.rotation.x = pitch;
+      road.receiveShadow = true;
+      hwGroup.add(road);
+
+      const center = new THREE.Mesh(hwMarkGeo, dashLineMat);
+      center.scale.set(1, 1, Math.max(0.5, slopeLen * 0.92));
+      center.position.set(mx, my + 0.03, mz);
+      center.rotation.order = 'YXZ';
+      center.rotation.y = yaw;
+      center.rotation.x = pitch;
+      hwGroup.add(center);
+    }
   }
 
   // ==================== 2. RANCHI RAILWAY STATION (1030, 668) ====================
   {
+    const rsy = physics.groundHeightAt(1030, 668);
     const g = makeChunk('ranchi_station_24', 1030, 668, 520);
     const base = new THREE.Group();
-    base.position.set(1030, 0, 668);
+    base.position.set(1030, rsy, 668);
     g.add(base);
 
     // Forecourt platform
@@ -146,6 +183,7 @@ export function buildJharkhandLandmarks24(
     forecourt.position.set(0, 0.1, 0);
     forecourt.receiveShadow = true;
     base.add(forecourt);
+    physics.addFloor('ranchi_station_forecourt', 1030, 668, 66, 26, rsy + 0.28, 1.4);
 
     // Main terracotta station building
     const mainHall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(48, 11.5, 13)), terracottaMat);
@@ -153,7 +191,7 @@ export function buildJharkhandLandmarks24(
     mainHall.castShadow = true;
     mainHall.receiveShadow = true;
     base.add(mainHall);
-    physics.addBox('station_ranchi_24', 1030, 664, 48, 13, 12);
+    physics.addBox('station_ranchi_24', 1030, 664, 48, 13, rsy + 12);
 
     // Cream horizontal trim & cornice
     const trim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(50, 0.9, 14.2)), creamMat);
@@ -689,9 +727,10 @@ export function buildJharkhandLandmarks24(
 
   // ==================== 9. RURAL PADDY TERRACES & ROADSIDE TEMPLE ====================
   const buildPaddyAndTemple = (id: string, cx: number, cz: number) => {
+    const py = physics.groundHeightAt(cx, cz);
     const g = makeChunk(id, cx, cz, 520);
     const pt = new THREE.Group();
-    pt.position.set(cx, 0, cz);
+    pt.position.set(cx, py, cz);
     g.add(pt);
     const greens = [0x65a30d, 0x4d7c0f, 0x84cc16, 0x3f6212];
     for (let i = 0; i < 4; i++) {
@@ -707,11 +746,12 @@ export function buildJharkhandLandmarks24(
     const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(10, 1.2, 10)), creamMat);
     plinth.position.set(16, 0.6, -4);
     pt.add(plinth);
+    physics.addFloor(`temple_plinth_${id}`, cx + 16, cz - 4, 10, 10, py + 1.2, 1.4);
     const sanctum = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.2, 5.2, 6.2)), ochreTempleMat);
     sanctum.position.set(16, 3.8, -4);
     sanctum.castShadow = true;
     pt.add(sanctum);
-    physics.addBox(`temple_${id}`, cx + 16, cz - 4, 10, 10, 6.5);
+    physics.addBox(`temple_${id}`, cx + 16, cz - 4, 6.4, 6.4, py + 6.5);
     const shikhara = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(3.9, 6.8, 4)), ochreTempleMat);
     shikhara.position.set(16, 9.6, -4);
     shikhara.rotation.y = Math.PI / 4;
@@ -739,9 +779,12 @@ export function buildJharkhandLandmarks24(
     const g = makeChunk(`district_24_${dist.id}`, dist.x, dist.z, 480);
 
     if (!isCore) {
-      // District entrance highway welcome sign (offset cleanly beside spawn)
+      // District entrance highway welcome sign (grounded accurately & kept clear of temples/lakes)
+      const signX = dist.spawnX + 12;
+      const signZ = dist.spawnZ - 12;
+      const signY = physics.groundHeightAt(signX, signZ);
       const signGroup = new THREE.Group();
-      signGroup.position.set(dist.spawnX + 12, 0, dist.spawnZ - 12);
+      signGroup.position.set(signX, signY, signZ);
       g.add(signGroup);
       for (const px of [-4.5, 4.5]) {
         const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.25, 6.2, 8)), steelMat);
@@ -758,28 +801,35 @@ export function buildJharkhandLandmarks24(
       board.position.set(0, 5.8, 0);
       signGroup.add(board);
 
-      // Unique small residential houses + shop cluster per district
-      for (let h = 0; h < 3; h++) {
-        const hx = dist.x - 22 + h * 18;
-        const hz = dist.z + 24 + (h % 2) * 8;
-        const wallMat = trackMat(
-          new THREE.MeshStandardMaterial({
-            color: housePalette[(dist.name.length + h) % housePalette.length],
-            roughness: 0.86,
-          })
-        );
-        const w = 8 + (h % 2) * 3;
-        const d = 7;
-        const ht = 4.2 + (h === 1 ? 2.8 : 0);
-        const house = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, ht, d)), wallMat);
-        house.position.set(hx, ht * 0.5, hz);
-        house.castShadow = true;
-        house.receiveShadow = true;
-        g.add(house);
-        const roof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.8, 0.45, d + 0.8)), roofMat);
-        roof.position.set(hx, ht + 0.2, hz);
-        g.add(roof);
-        physics.addBox(`dist_house_${dist.id}_${h}`, hx, hz, w, d, ht);
+      // Unique residential houses + shop cluster per district (grounded & pushed clear of lakes/temples!)
+      const skipHouseCluster = dist.id === 'deoghar'; // Deoghar has its own bustling Dham arcade stalls
+      if (!skipHouseCluster) {
+        const baseZOff = dist.id === 'dumka' ? 114 : dist.id === 'hazaribagh' ? 38 : 30;
+        for (let h = 0; h < 3; h++) {
+          const hx = dist.x - 22 + h * 18;
+          const hz = dist.z + baseZOff + (h % 2) * 8;
+          if (isBlockedRoadPoint(hx, hz)) continue;
+          if (Math.hypot(hx - dist.spawnX, hz - dist.spawnZ) < 16) continue;
+          const hy = physics.groundHeightAt(hx, hz);
+          const wallMat = trackMat(
+            new THREE.MeshStandardMaterial({
+              color: housePalette[(dist.name.length + h) % housePalette.length],
+              roughness: 0.86,
+            })
+          );
+          const w = 8 + (h % 2) * 3;
+          const d = 7;
+          const ht = 4.2 + (h === 1 ? 2.8 : 0);
+          const house = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, ht, d)), wallMat);
+          house.position.set(hx, hy + ht * 0.5, hz);
+          house.castShadow = true;
+          house.receiveShadow = true;
+          g.add(house);
+          const roof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.8, 0.45, d + 0.8)), roofMat);
+          roof.position.set(hx, hy + ht + 0.2, hz);
+          g.add(roof);
+          physics.addBox(`dist_house_${dist.id}_${h}`, hx, hz, w, d, hy + ht);
+        }
       }
     }
   }

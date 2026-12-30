@@ -87,7 +87,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "b0f92dde3099f475bbb9aacdca7da30f"
   }, {
     "url": "index.html",
-    "revision": "23f74365746612907c1a92b994e9355f"
+    "revision": "6f8d4ba7c15fdd795c3653d308a5f8f7"
   }, {
     "url": "icon.svg",
     "revision": "63b2baf241892d8327834779061a3640"
@@ -107,16 +107,67 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/workbox-window.prod.es5-XocebZZQ.js",
     "revision": null
   }, {
-    "url": "assets/index-noZ5uomP.js",
+    "url": "assets/index-Bs6E2rM6.js",
     "revision": null
   }, {
-    "url": "assets/index-C9cOwJWc.css",
+    "url": "assets/index-2L4rgmKH.css",
     "revision": null
   }, {
     "url": "assets/aistudio/unnamed_2d88b803.webp",
     "revision": null
   }, {
+    "url": "assets/aistudio/e02b1fc30b6fa00917a9c1e90f2bac4e_593b1cb4.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/ddac936a0730e676b4a3321a4f569bab_61cc1390.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/db3a08def74a12abcdbf0024b4f89c33_06ca2939.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/d62ea30174056d14cae14beb9dfd32f2_37934e7a.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/ccb089d57fbab9d725514839d7b2c62e_a158ad03.jpg",
+    "revision": null
+  }, {
     "url": "assets/aistudio/bol-bam_a59233c8.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/b0104ec6d0f883b870e8de7bc6403429_43290312.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/a83fbe6c153cb31c285292a1536e5852_2561ad4c.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230_215714_Chrome_11b642d2.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230_215706_Chrome_af55a3fe.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230_215628_Chrome_7e069d68.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230_215549_Chrome_089b5677.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230_215531_Chrome_441ed923.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230_215518_Chrome_a9e6d6fa.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230_215500_Chrome_b728c8df.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230_215341_Chrome_9c3c8d51.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230_215330_Chrome_834fea4a.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261230_215100_Chrome_7827ca5b.jpg",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_20261230_151410_Instagram_70b88331.jpg",
@@ -254,6 +305,30 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/aistudio/History1_ebed1b97.jpg",
     "revision": null
   }, {
+    "url": "assets/aistudio/8cdd03b00f34444de584c83069fca149_4bea2ced.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/84f92a8e4ab66ebf7f39fe1a01489778_32143953.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/72165349e0361af62a9c72c700b855da_600ade7e.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/681a398803ce000907a62b4c2d2029e2_b68210cc.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/5578c2b65fba9caceae08a700f2f2e78_d039eb3e.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/54e3ea6f0b42034215f8beea5ad504d9_90930aea.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/4f1122ee7769c07840762feea3a6290c_f5e415a3.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/1d44b56a58829a39fa50886e0d2d4b98_e0f9072d.jpg",
+    "revision": null
+  }, {
     "url": "assets/aistudio/1798597218049_4def916c.jpg",
     "revision": null
   }, {
@@ -264,6 +339,9 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": null
   }, {
     "url": "assets/aistudio/1798597213532_014159f9.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/16d5ebb0e070abdd501453c47dac9ee4_36747e92.jpg",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",

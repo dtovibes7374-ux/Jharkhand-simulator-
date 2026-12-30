@@ -56,14 +56,14 @@ export function createSkyAndAtmosphere(): SkySystem {
         float h = clamp(dir.y, -0.15, 1.0);
         float horizon = pow(1.0 - max(h, 0.0), 3.6);
 
-        // Day Rayleigh zenith & horizon
-        vec3 dayZenith = vec3(0.18, 0.45, 0.78);
-        vec3 dayHorizon = vec3(0.66, 0.80, 0.92);
+        // Day Rayleigh zenith & horizon (rich blue sky matching Jharkhand golden light)
+        vec3 dayZenith = vec3(0.12, 0.41, 0.84);
+        vec3 dayHorizon = vec3(0.68, 0.83, 0.96);
 
-        // Golden-hour sunset glow around low sun
+        // Golden-hour sunrise/sunset glow around low sun
         float sunsetWeight = smoothstep(0.0, 0.35, uDayFactor) * (1.0 - smoothstep(0.35, 0.9, uDayFactor));
-        vec3 sunsetHorizon = vec3(0.95, 0.48, 0.24);
-        vec3 sunsetZenith = vec3(0.24, 0.26, 0.48);
+        vec3 sunsetHorizon = vec3(1.0, 0.56, 0.22);
+        vec3 sunsetZenith = vec3(0.19, 0.32, 0.64);
 
         // Deep clear night sky
         vec3 nightZenith = vec3(0.02, 0.035, 0.085);

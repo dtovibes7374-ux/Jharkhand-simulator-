@@ -19,6 +19,13 @@ import { PhysicsWorld } from './PhysicsWorld';
 import { createProceduralTextures, type ProceduralTexturePack } from './textures';
 import { buildDaltonganjCity, type CityBuildResult } from './city/CityBuilder';
 import { requestPromotionPopup } from './ui/PromotionPopup';
+import { buildPalashpurPrototype, type PalashpurPrototypeResult } from './world/prototype/PalashpurVillage';
+import {
+  PALASHPUR_CENTER_X,
+  PALASHPUR_CENTER_Z,
+  palashpurRoadCenterX,
+  samplePalashpurWorldHeight,
+} from './world/prototype/ProceduralCore';
 import {
   AUTO_SERVICE_ZONE,
   CAR_WASH_ZONE,
@@ -197,6 +204,7 @@ export class GameEngine {
   private chatra: ChatraBuildResult;
   private palamuWorld: PalamuNetarhatResult;
   private jharkhandWorld: JharkhandWorldResult;
+  private palashpur: PalashpurPrototypeResult;
   private landmarks24: Landmarks24Result;
   private skySystem: SkySystem;
   private shaderWater: RealisticWaterShader;
@@ -248,6 +256,10 @@ export class GameEngine {
   private playerYaw = Math.PI;
   private walkPhase = 0;
   private grounded = true;
+  private lastSafePlayer = { x: 4, z: 16, y: 0, yaw: Math.PI };
+  private lastSafeVehicle = { x: 4, z: 16, y: 0, yaw: Math.PI };
+  private safePosTimer = 0;
+  private respawnCooldown = 0;
 
   private vehicles: VehicleEntity[] = [];
   private activeVehicle: VehicleEntity | null = null;
@@ -380,12 +392,15 @@ export class GameEngine {
 
     this.city = buildDaltonganjCity(this.textures, this.physics, maxAniso);
     this.scene.add(this.city.group);
-    this.chatra = buildChatraDistrict(this.textures, this.physics, maxAniso);
+    this.chatra = buildChatraDistrict(this.textures, this.physics, maxAniso, this.city.streetLampBulbs);
     this.scene.add(this.chatra.group);
     this.palamuWorld = buildPalamuNetarhatWorld(this.textures, this.physics, maxAniso);
     this.scene.add(this.palamuWorld.group);
-    this.jharkhandWorld = buildJharkhandWorld(this.textures, this.physics, maxAniso);
+    this.jharkhandWorld = buildJharkhandWorld(this.textures, this.physics, maxAniso, this.city.streetLampBulbs);
     this.scene.add(this.jharkhandWorld.group);
+    this.physics.extraHeightSampler = samplePalashpurWorldHeight;
+    this.palashpur = buildPalashpurPrototype(this.physics, maxAniso);
+    this.scene.add(this.palashpur.group);
     this.landmarks24 = buildJharkhandLandmarks24(this.textures, this.physics, maxAniso);
     this.scene.add(this.landmarks24.group);
 
@@ -749,12 +764,14 @@ export class GameEngine {
       }
       this.clearInputs();
       const safe = this.physics.resolveCircle(saved.playerPos.x, saved.playerPos.z, 0.5);
+      const safeY = this.physics.groundHeightAt(safe.x, safe.z);
       this.playerX = safe.x;
       this.playerZ = safe.z;
-      this.playerY = 0;
+      this.playerY = safeY;
       this.playerVY = 0;
       this.grounded = true;
       this.playerYaw = saved.playerPos.yaw;
+      this.lastSafePlayer = { x: safe.x, z: safe.z, y: safeY, yaw: this.playerYaw };
       this.simTimeOfDay = saved.timeOfDay;
       this.lastKnownLevel = saved.level;
       this.rebuildPlayerMesh(saved.customization);
@@ -935,6 +952,7 @@ export class GameEngine {
     };
     gameActions.teleportPlayer = (x: number, z: number, yaw?: number) => {
       const safe = this.physics.resolveCircle(x, z, 1.0);
+      const safeY = this.physics.groundHeightAt(safe.x, safe.z);
       this.clearInputs();
       if (yaw !== undefined) this.playerYaw = yaw;
       if (this.activeVehicle) {
@@ -942,17 +960,19 @@ export class GameEngine {
         this.activeVehicle.z = safe.z;
         this.activeVehicle.speed = 0;
         if (yaw !== undefined) this.activeVehicle.yaw = yaw;
-        this.activeVehicle.rig.group.position.set(safe.x, 0, safe.z);
+        this.activeVehicle.rig.group.position.set(safe.x, safeY, safe.z);
         this.activeVehicle.rig.group.rotation.y = this.activeVehicle.yaw;
+        this.lastSafeVehicle = { x: safe.x, z: safe.z, y: safeY, yaw: this.activeVehicle.yaw };
       } else {
         this.playerX = safe.x;
         this.playerZ = safe.z;
-        this.playerY = 0;
+        this.playerY = safeY;
         this.playerVY = 0;
         this.grounded = true;
-        this.player.group.position.set(safe.x, 0, safe.z);
+        this.player.group.position.set(safe.x, safeY, safe.z);
         this.player.group.rotation.y = this.playerYaw;
       }
+      this.lastSafePlayer = { x: safe.x, z: safe.z, y: safeY, yaw: this.playerYaw };
       this.cameraCtrl.resetYaw(this.playerYaw);
       this.audio.playDoor(true);
       const loc = getLocationNameAt(safe.x, safe.z);
@@ -1215,6 +1235,30 @@ export class GameEngine {
       this.audio.updateEngine(false, 0, 'car');
       this.audio.updateWeather(false, false);
       this.audio.pauseStoryAudio();
+    };
+    gameActions.teleportToPalashpur = () => {
+      if (this.activeVehicle) {
+        this.activeVehicle = null;
+      }
+      const entryZ = -48;
+      const wx = PALASHPUR_CENTER_X + palashpurRoadCenterX(entryZ);
+      const wz = PALASHPUR_CENTER_Z + entryZ;
+      this.playerX = wx;
+      this.playerZ = wz;
+      this.playerYaw = 0;
+      const groundY = this.physics.groundHeightAt(wx, wz);
+      this.player.group.visible = true;
+      this.player.group.position.set(wx, groundY, wz);
+      this.lastSafePlayer = { x: wx, z: wz, y: groundY, yaw: 0 };
+      this.simTimeOfDay = 6.75; // Golden sunrise hour with long shadows & blue zenith sky
+      const st = useGameStore.getState();
+      st.setVehicleHud(false);
+      st.setTimeOfDay(6.75);
+      st.setWeather('clear');
+      st.setLocationName('पलाशपुर गाँव (Prototype)');
+      st.setOverlay('none');
+      st.setScreen('playing');
+      st.pushNotification('पलाशपुर गाँव (Prototype) — Golden Sunrise Preview! OK होने पर पूरे map पर लगेगा।', 'success');
     };
 
     gameActions.setPhoneCamera = (active, facing, zoom) => {
@@ -2141,6 +2185,9 @@ export class GameEngine {
 
     const lampIntensity = isNight ? 2.1 : isSunset ? 0.65 : 0.0;
     this.city.streetLampBulbs.emissiveIntensity = lampIntensity;
+    const glowOpacity = isNight ? 0.32 : isSunset ? 0.14 : 0.0;
+    for (const gm of this.chatra.lampGlowMaterials) gm.opacity = glowOpacity;
+    for (const gm of this.jharkhandWorld.lampGlowMaterials) gm.opacity = glowOpacity;
     for (const m of this.city.windowEmissiveMats) {
       m.emissiveIntensity = isNight ? 0.9 : isSunset ? 0.3 : 0.0;
     }
@@ -2215,6 +2262,16 @@ export class GameEngine {
       isCloudy ? 0.85 : 0
     );
     this.shaderWater.update(this.elapsed, this.sunDirWork, _workSky, this.fog.color, this.fog.density);
+    const sunsetWeight = Math.sin(dayFactor * Math.PI);
+    this.palashpur.update(
+      Math.min(0.05, Math.max(0.008, this.elapsed > 0 ? 0.016 : 0.016)),
+      this.elapsed,
+      this.sunDirWork,
+      sunsetWeight,
+      focusX,
+      focusZ,
+      store.settings.graphics
+    );
 
     // Stadium floodlight towers ignite at dusk/night/rain
     const floodIntensity = isNight ? 2.4 : isSunset || isRain ? 1.2 : 0.25;
@@ -3132,14 +3189,59 @@ export class GameEngine {
 
       const nx = v.x + Math.sin(v.yaw) * v.speed * dt;
       const nz = v.z + Math.cos(v.yaw) * v.speed * dt;
-      const resolved = this.physics.resolveCircle(nx, nz, v.rig.radius * 0.72);
+      const vRadius = v.rig.radius * 0.72;
+      const resolved = this.physics.resolveSweptCircle(v.x, v.z, nx, nz, vRadius, {
+        maxClimbTan: 0.78,
+        blockSteepCliffs: true,
+        maxStep: 0.65,
+      });
       if (resolved.hit && Math.abs(v.speed) > 4) {
-        v.speed *= -0.18;
-        v.bodyHealth = Math.max(15, v.bodyHealth - 1.5);
-        v.engineHealth = Math.max(20, v.engineHealth - 0.8);
+        const vx = Math.sin(v.yaw) * v.speed;
+        const vz = Math.cos(v.yaw) * v.speed;
+        const headOn = Math.abs(vx * resolved.hitNormalX + vz * resolved.hitNormalZ) / Math.max(0.01, Math.abs(v.speed));
+        if (resolved.blockedBySlope) {
+          v.speed *= 0.35;
+        } else if (headOn > 0.55) {
+          v.speed *= -0.18;
+          v.bodyHealth = Math.max(15, v.bodyHealth - 1.5);
+          v.engineHealth = Math.max(20, v.engineHealth - 0.8);
+        } else {
+          // Glancing scrape slides along wall/guardrail instead of snapping backward
+          v.speed *= 0.72;
+        }
       }
       v.x = resolved.x;
       v.z = resolved.z;
+
+      // Safe respawn guard against NaN, river fall, out-of-bounds, or underground glitch
+      this.respawnCooldown = Math.max(0, this.respawnCooldown - dt);
+      const vGroundCheck = this.physics.groundHeightAt(v.x, v.z);
+      const vUnsafe =
+        !Number.isFinite(v.x) ||
+        !Number.isFinite(v.z) ||
+        !Number.isFinite(vGroundCheck) ||
+        vGroundCheck < -2.5 ||
+        !this.physics.isInsideWorldBounds(v.x, v.z, 0.2) ||
+        this.physics.isPointInRiver(v.x, v.z, -1.5);
+      if (vUnsafe && this.respawnCooldown <= 0) {
+        v.x = this.lastSafeVehicle.x;
+        v.z = this.lastSafeVehicle.z;
+        v.yaw = this.lastSafeVehicle.yaw;
+        v.speed = 0;
+        this.respawnCooldown = 1.5;
+        store.pushNotification('सुरक्षित स्थान पर respawn किया गया', 'info');
+      } else {
+        this.safePosTimer += dt;
+        if (
+          this.safePosTimer >= 0.4 &&
+          !resolved.hit &&
+          !this.physics.isPointInRiver(v.x, v.z, 1.5) &&
+          !this.physics.isOverlapping(v.x, v.z, vRadius + 0.3)
+        ) {
+          this.safePosTimer = 0;
+          this.lastSafeVehicle = { x: v.x, z: v.z, y: vGroundCheck, yaw: v.yaw };
+        }
+      }
 
       // Realistic chassis body roll / bike lean & pitch squat/dive
       const accelRate = (v.speed - this.lastSpeed) / Math.max(0.008, dt);
@@ -3342,7 +3444,7 @@ export class GameEngine {
       liveTelemetry.engineRunning = this.engineRunning;
       liveTelemetry.wipersActive = wipersRunning;
 
-      _focusVec.set(v.x, 0, v.z);
+      _focusVec.set(v.x, gy, v.z);
       this.cameraCtrl.update(
         this.camera,
         store.cameraMode,
@@ -3374,7 +3476,21 @@ export class GameEngine {
         dirZ /= len;
 
         speed = (isRunning ? 8.6 : 4.4) * moveMag;
-        const resolved = this.physics.resolveCircle(this.playerX + dirX * speed * dt, this.playerZ + dirZ * speed * dt, 0.45);
+        // Slightly slow movement when climbing steep mountain slopes so hiking feels natural
+        const curGy = this.physics.groundHeightAt(this.playerX, this.playerZ);
+        const aheadGy = this.physics.groundHeightAt(this.playerX + dirX * 1.2, this.playerZ + dirZ * 1.2);
+        const climbTan = (aheadGy - curGy) / 1.2;
+        if (climbTan > 0.25) {
+          speed *= Math.max(0.55, 1.0 - (climbTan - 0.25) * 0.38);
+        }
+        const resolved = this.physics.resolveSweptCircle(
+          this.playerX,
+          this.playerZ,
+          this.playerX + dirX * speed * dt,
+          this.playerZ + dirZ * speed * dt,
+          0.45,
+          { maxClimbTan: 1.55, blockSteepCliffs: true, maxStep: 0.45 }
+        );
         this.playerX = resolved.x;
         this.playerZ = resolved.z;
 
@@ -3406,6 +3522,35 @@ export class GameEngine {
         }
       } else {
         this.playerY = groundY;
+      }
+
+      // Safe respawn guard for player (NaN, fell below terrain, deep river, or out-of-bounds)
+      this.respawnCooldown = Math.max(0, this.respawnCooldown - dt);
+      const pUnsafe =
+        !Number.isFinite(this.playerX) ||
+        !Number.isFinite(this.playerY) ||
+        !Number.isFinite(this.playerZ) ||
+        this.playerY < -2.5 ||
+        !this.physics.isInsideWorldBounds(this.playerX, this.playerZ, 0.2) ||
+        this.physics.isPointInRiver(this.playerX, this.playerZ, -1.0);
+      if (pUnsafe && this.respawnCooldown <= 0) {
+        this.playerX = this.lastSafePlayer.x;
+        this.playerZ = this.lastSafePlayer.z;
+        this.playerY = this.physics.groundHeightAt(this.playerX, this.playerZ);
+        this.playerVY = 0;
+        this.grounded = true;
+        this.respawnCooldown = 1.5;
+        store.pushNotification('सुरक्षित स्थान पर respawn किया गया', 'info');
+      } else if (this.grounded) {
+        this.safePosTimer += dt;
+        if (
+          this.safePosTimer >= 0.4 &&
+          !this.physics.isPointInRiver(this.playerX, this.playerZ, 1.2) &&
+          !this.physics.isOverlapping(this.playerX, this.playerZ, 0.65)
+        ) {
+          this.safePosTimer = 0;
+          this.lastSafePlayer = { x: this.playerX, z: this.playerZ, y: this.playerY, yaw: this.playerYaw };
+        }
       }
 
       this.player.group.position.set(this.playerX, this.playerY, this.playerZ);
@@ -3942,6 +4087,7 @@ export class GameEngine {
     this.chatra.dispose();
     this.palamuWorld.dispose();
     this.jharkhandWorld.dispose();
+    this.palashpur.dispose();
     this.landmarks24.dispose();
     this.skySystem.dispose();
     this.koelShaderMesh.geometry.dispose();

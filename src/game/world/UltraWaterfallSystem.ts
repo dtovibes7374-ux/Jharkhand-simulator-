@@ -1431,6 +1431,14 @@ export function buildUltraWaterfallSystem(
         wing.castShadow = true;
         wing.receiveShadow = true;
         wg.add(wing);
+        physics.addBox(
+          `uwf_wing_${spec.id}_${side > 0 ? 'r' : 'l'}`,
+          spec.x + side * (spec.cliffW * 0.5 + 4),
+          spec.z - 3,
+          12,
+          22,
+          spec.cliffH * 0.82
+        );
       }
     }
 

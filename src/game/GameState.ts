@@ -844,6 +844,7 @@ export interface GameActionsRef {
   setCustomGpsRoute?: (name: string, waypoints: { x: number; z: number }[], destX: number, destZ: number) => void;
   shiftManualGear?: (dir: -1 | 1) => void;
   pauseForExternalLink?: () => void;
+  teleportToPalashpur?: () => void;
   toggleRearView?: () => void;
   startRace?: () => void;
   stopRace?: () => void;

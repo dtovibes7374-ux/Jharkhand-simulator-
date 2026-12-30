@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PhysicsWorld } from '../PhysicsWorld';
 import { createSignboardTexture, type ProceduralTexturePack } from '../textures';
+import { buildInstancedRoadLamps, type RoadLampPlacement } from '../world/SplineHighwaySystem';
 import {
   DUMER_SUMER_PIN,
   ITKHORI_TEMPLE_ZONE,
@@ -15,13 +16,15 @@ export interface ChatraBuildResult {
   waterfallSheets: THREE.MeshStandardMaterial[];
   mistGroups: THREE.Group[];
   templeFlag: THREE.Mesh;
+  lampGlowMaterials: THREE.MeshBasicMaterial[];
   dispose: () => void;
 }
 
 export function buildChatraDistrict(
   textures: ProceduralTexturePack,
   physics: PhysicsWorld,
-  maxAnisotropy: number
+  maxAnisotropy: number,
+  sharedLampBulbMat?: THREE.MeshStandardMaterial
 ): ChatraBuildResult {
   const group = new THREE.Group();
   const disposables: { dispose: () => void }[] = [];
@@ -396,6 +399,7 @@ export function buildChatraDistrict(
     dummy.rotation.set(0, (i * 1.4) % (Math.PI * 2), 0);
     dummy.updateMatrix();
     instT.setMatrixAt(i, dummy.matrix);
+    physics.addCircle(`chatra_tree_${i}`, fx, fz, 0.46 * sc, 4.8 * sc);
     dummy.position.set(fx, fy + 5.2 * sc, fz);
     dummy.scale.set(sc * 1.2, sc * 0.9, sc * 1.15);
     dummy.updateMatrix();
@@ -406,11 +410,35 @@ export function buildChatraDistrict(
   instC.computeBoundingSphere();
   group.add(instT, instC);
 
+  // Evenly spaced InstancedMesh street lamps along Palamu–Chatra NH & Chatra Town roads
+  const chatraLamps: RoadLampPlacement[] = [];
+  for (let x = 186; x <= 426; x += 28) {
+    chatraLamps.push({ x, y: physics.groundHeightAt(x, 9.2), z: 9.2, yaw: Math.PI });
+    chatraLamps.push({ x, y: physics.groundHeightAt(x, -9.2), z: -9.2, yaw: 0 });
+  }
+  for (const x of cxList) {
+    for (let z = -56; z <= 56; z += 28) {
+      if (Math.abs(z) < 10) continue;
+      chatraLamps.push({ x: x + 7.6, y: physics.groundHeightAt(x + 7.6, z), z, yaw: -Math.PI * 0.5 });
+    }
+  }
+  for (const z of czList) {
+    for (let x = 456; x <= 548; x += 28) {
+      if (Math.abs(x - 500) < 10) continue;
+      chatraLamps.push({ x, y: physics.groundHeightAt(x, z + 7.6), z: z + 7.6, yaw: Math.PI });
+    }
+  }
+  const lampBulbMat =
+    sharedLampBulbMat ??
+    trackMat(new THREE.MeshStandardMaterial({ color: 0xfff3d0, emissive: 0xffc66d, emissiveIntensity: 0.0 }));
+  const lampGlowMat = buildInstancedRoadLamps(group, chatraLamps, lampBulbMat, disposables);
+
   return {
     group,
     waterfallSheets,
     mistGroups,
     templeFlag,
+    lampGlowMaterials: [lampGlowMat],
     dispose: () => disposables.forEach((d) => d.dispose()),
   };
 }
