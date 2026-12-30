@@ -5,6 +5,9 @@ on:
   push:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -13,10 +16,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'npm'
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -74,20 +78,29 @@ jobs:
             "platforms;android-34" \
             "build-tools;34.0.0"
 
+          echo "Verifying installed Android SDK components..."
+          test -d "$SDK_DIR/platforms/android-34"
+          test -d "$SDK_DIR/build-tools/34.0.0"
+          "$SDK_DIR/platform-tools/adb" version
+
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Build web game bundle
+      - name: Install dependencies and build web game bundle
         run: |
-          npm install
+          npm ci
           npm run build
 
-      - name: Sync built game into Android offline assets
-        run: python3 scripts/package_android.py
+      - name: Sync & verify Android offline web assets
+        run: |
+          python3 scripts/package_android.py
+          test -f android/app/src/main/assets/www/index.html
+          test -d android/app/src/main/assets/www/assets
 
       - name: Configure release keystore when GitHub Secrets are present
+        id: keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -102,29 +115,57 @@ jobs:
           keyAlias=$KEY_ALIAS
           keyPassword=$KEY_PASS
           EOF
-            echo "Release keystore configured from secrets."
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release keystore configured from GitHub Secrets."
           else
-            echo "No release keystore secrets found; building debug APK and unsigned release AAB."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "No release keystore secrets found; skipping signed release APK while building debug APK and unsigned release AAB."
           fi
 
-      - name: Build installable debug APK and Google Play AAB
+      - name: Build Debug APK and Google Play AAB
         working-directory: android
+        env:
+          IS_SIGNED: ${{ steps.keystore.outputs.signed }}
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          gradle assembleDebug assembleRelease bundleRelease --no-daemon
+          if [ "$IS_SIGNED" = "true" ]; then
+            gradle assembleDebug assembleRelease bundleRelease --no-daemon
+          else
+            gradle assembleDebug bundleRelease --no-daemon
+          fi
+
+      - name: Verify APK and AAB outputs
+        env:
+          IS_SIGNED: ${{ steps.keystore.outputs.signed }}
+        run: |
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh android/app/build/outputs/apk/debug/app-debug.apk
+
+          AAB_FILE="$(find android/app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' -type f | head -n 1)"
+          test -n "$AAB_FILE" && test -s "$AAB_FILE"
+          ls -lh "$AAB_FILE"
+
+          if [ "$IS_SIGNED" = "true" ]; then
+            APK_REL="$(find android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f | head -n 1)"
+            test -n "$APK_REL" && test -s "$APK_REL"
+            ls -lh "$APK_REL"
+          fi
 
       - name: Upload Debug APK (ready to install on phone)
         uses: actions/upload-artifact@v4
         with:
           name: JHARKHAND-LIFE-DEBUG-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 30
 
-      - name: Upload Release APK (signed when keystore secrets are set)
+      - name: Upload Signed Release APK
+        if: steps.keystore.outputs.signed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: JHARKHAND-LIFE-RELEASE-APK
           path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
           retention-days: 30
 
       - name: Upload Google Play Store AAB
@@ -132,4 +173,5 @@ jobs:
         with:
           name: JHARKHAND-LIFE-PLAY-AAB
           path: android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
           retention-days: 30

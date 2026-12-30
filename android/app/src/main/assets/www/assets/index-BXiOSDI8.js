@@ -11189,8 +11189,8 @@ var import_client = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
 	module.exports = require_react_dom_client_production();
 })))();
 var scriptRel = "modulepreload";
-var assetsURL = function(dep) {
-	return "/" + dep;
+var assetsURL = function(dep, importerUrl) {
+	return new URL(dep, importerUrl).href;
 };
 var seen = {};
 var failedCssLinks = {};
@@ -11306,9 +11306,9 @@ function registerSW(options = {}) {
 			wb = await __vitePreload(async () => {
 				const { Workbox } = await import("./workbox-window.prod.es5-CzJxx9q2.js");
 				return { Workbox };
-			}, []).then(({ Workbox }) => {
-				return new Workbox("/sw.js", {
-					scope: "/",
+			}, [], import.meta.url).then(({ Workbox }) => {
+				return new Workbox("./sw.js", {
+					scope: "./",
 					type: "classic"
 				});
 			}).catch((e) => {
@@ -11325,7 +11325,7 @@ function registerSW(options = {}) {
 				if (!event.isUpdate) onOfflineReady?.();
 			});
 			wb.register({ immediate }).then((r) => {
-				if (onRegisteredSW) onRegisteredSW("/sw.js", r);
+				if (onRegisteredSW) onRegisteredSW("./sw.js", r);
 				else onRegistered?.(r);
 			}).catch((e) => {
 				onRegisterError?.(e);
@@ -69241,7 +69241,7 @@ var AndroidExportModal = ({ onClose }) => {
 					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: "flex items-center gap-3",
 						children: [/* @__PURE__ */ import_jsx_runtime.jsx("img", {
-							src: "/pwa-192x192.png",
+							src: "./pwa-192x192.png",
 							alt: "JHARKHAND LIFE",
 							className: "h-11 w-11 shrink-0 rounded-lg border border-amber-400/50 object-cover"
 						}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("h3", {

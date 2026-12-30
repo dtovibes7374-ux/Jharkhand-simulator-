@@ -30,7 +30,18 @@ def sync_web_bundle() -> None:
             shutil.copytree(item, dest, ignore=ignore)
         else:
             shutil.copy2(item, dest)
-    print(f"Synced dist/ -> {WWW_DIR.relative_to(ROOT)}")
+    index_html = WWW_DIR / "index.html"
+    if not index_html.is_file():
+        raise SystemExit(f"Missing {index_html} after sync.")
+    html_text = index_html.read_text(encoding="utf-8")
+    if 'src="/assets/' in html_text or 'href="/assets/' in html_text:
+        raise SystemExit(
+            "Found root-absolute /assets/ URL in android www/index.html. "
+            "Set base: './' in vite.config.ts so offline Android WebView loads assets properly."
+        )
+    if not (WWW_DIR / "assets").is_dir():
+        raise SystemExit(f"Missing assets/ directory in {WWW_DIR}.")
+    print(f"Synced & verified dist/ -> {WWW_DIR.relative_to(ROOT)}")
 
 
 def create_zip() -> None:

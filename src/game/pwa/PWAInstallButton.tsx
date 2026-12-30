@@ -215,7 +215,7 @@ const AndroidExportModal: React.FC<AndroidExportModalProps> = ({ onClose }) => {
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
           <div className="flex items-center gap-3">
             <img
-              src="/pwa-192x192.png"
+              src="./pwa-192x192.png"
               alt="JHARKHAND LIFE"
               className="h-11 w-11 shrink-0 rounded-lg border border-amber-400/50 object-cover"
             />
