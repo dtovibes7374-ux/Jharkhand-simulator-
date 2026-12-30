@@ -395,15 +395,20 @@ const AndroidExportModal: React.FC<AndroidExportModalProps> = ({ onClose }) => {
                   Method A: Build Real APK &amp; AAB With No PC (GitHub Actions)
                 </div>
                 <ol className="list-decimal space-y-1 pl-4">
-                  <li>Sync or push this project to a free GitHub repository.</li>
                   <li>
-                    Open your repo on GitHub → <strong>Actions</strong> →{' '}
-                    <strong>Build Android APK (JHARKHAND LIFE)</strong>.
+                    Sync/push this project to your GitHub repo:{' '}
+                    <code>dtovibes7374-ux/Jharkhand-simulator-</code>.
                   </li>
                   <li>
-                    Tap <strong>Run workflow</strong>. It builds both{' '}
-                    <strong>app-debug.apk</strong> (direct phone install) and{' '}
-                    <strong>app-release.aab</strong> (Google Play Store bundle).
+                    Open your repo on GitHub → <strong>Actions</strong> →{' '}
+                    <strong>Build Android APK &amp; Play Store AAB</strong>.
+                  </li>
+                  <li>
+                    Wait for the build (or tap <strong>Run workflow</strong>), then scroll to{' '}
+                    <strong>Artifacts</strong> and download{' '}
+                    <strong>JHARKHAND-LIFE-DEBUG-APK</strong> (unzip and tap{' '}
+                    <code>app-debug.apk</code> to install on your phone) or{' '}
+                    <strong>JHARKHAND-LIFE-PLAY-AAB</strong> (Google Play Store bundle).
                   </li>
                   <li>
                     Optional: add <code>ANDROID_KEYSTORE_BASE64</code>,{' '}
