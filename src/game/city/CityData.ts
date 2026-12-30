@@ -6,8 +6,8 @@ export interface LandmarkDef {
   z: number;
   radius: number;
   color: string;
-  category: 'chowk' | 'market' | 'service' | 'transport' | 'residential' | 'nature' | 'dto' | 'chatra' | 'temple' | 'waterfall' | 'expansion';
-  district?: 'palamu' | 'chatra';
+  category: 'chowk' | 'market' | 'service' | 'transport' | 'residential' | 'nature' | 'dto' | 'chatra' | 'temple' | 'waterfall' | 'expansion' | 'fort' | 'wildlife' | 'gateway' | 'viewpoint' | 'dam' | 'lake' | 'park' | 'zoo' | 'hill';
+  district?: 'palamu' | 'latehar' | 'chatra' | 'hazaribagh' | 'ramgarh' | 'ranchi' | 'giridih' | 'deoghar' | 'dumka' | 'jamshedpur';
 }
 
 export interface BuildingDef {
@@ -53,9 +53,56 @@ export const MALUDAH_WATERFALL_ZONE = { x: 630, z: 120, radius: 24 };
 export const DUMER_SUMER_PIN = { x: 710, z: 36 };
 export const KUNDA_PALACE_PIN = { x: 340, z: 165 };
 
+// Palamu Division expansion zones (Garhwa west, Betla/Palamu Fort/Netarhat south, Latehar east-south)
+export const GARHWA_ZONE = { x: -295, z: 0, radius: 55 };
+export const LATEHAR_ZONE = { x: 295, z: 195, radius: 48 };
+export const BETLA_GATE_ZONE = { x: 0, z: 232, radius: 14 };
+export const BETLA_ZONE = { x: 18, z: 300, radius: 58 };
+export const PALAMU_FORT_ZONE = { x: 150, z: 310, radius: 44 };
+export const PALAMU_FORT_GATE_ZONE = { x: 118, z: 310, radius: 14 };
+export const NETARHAT_GATE_ZONE = { x: 190, z: 412, radius: 16 };
+export const NETARHAT_ZONE = { x: 190, z: 470, radius: 66 };
+export const NETARHAT_WATERFALL_ZONE = { x: 132, z: 488, radius: 26 };
+export const NETARHAT_VIEWPOINT_ZONE = { x: 232, z: 492, radius: 22 };
+export const NETARHAT_TEMPLE_ZONE = { x: 262, z: 442, radius: 26 };
+export const RANCHI_EXPANSION_PIN = { x: 445, z: 215, radius: 26 };
+
+// ==================== ALL-JHARKHAND REAL GEOGRAPHIC ZONES ====================
+// Latehar
+export const LODH_FALLS_ZONE = { x: -140, z: 740, radius: 42 };
+// Hazaribagh
+export const HAZARIBAGH_LAKE_ZONE = { x: 920, z: -480, radius: 64 };
+export const HAZARIBAGH_HILL_ZONE = { x: 1080, z: -560, radius: 62 };
+// Ramgarh
+export const PATRATU_VALLEY_ZONE = { x: 940, z: 260, radius: 75 };
+export const PATRATU_DAM_ZONE = { x: 1060, z: 120, radius: 78 };
+// Ranchi Region
+export const JAGANNATH_TEMPLE_ZONE = { x: 940, z: 620, radius: 44 };
+export const ROCK_GARDEN_ZONE = { x: 1060, z: 520, radius: 42 };
+export const NAKSHATRA_VAN_ZONE = { x: 1140, z: 620, radius: 44 };
+export const HUNDRU_FALLS_ZONE = { x: 1460, z: 480, radius: 52 };
+export const JONHA_FALLS_ZONE = { x: 1420, z: 680, radius: 48 };
+export const DASSAM_FALLS_ZONE = { x: 1280, z: 920, radius: 50 };
+export const DEORI_MANDIR_ZONE = { x: 1480, z: 980, radius: 42 };
+// Giridih
+export const PARASNATH_HILL_ZONE = { x: 1580, z: -480, radius: 85 };
+// Deoghar
+export const BAIDYANATH_DHAM_ZONE = { x: 2080, z: -760, radius: 78 };
+// Dumka
+export const MASSANJORE_DAM_ZONE = { x: 2420, z: -340, radius: 86 };
+// Jamshedpur (East Singhbhum)
+export const JUBILEE_PARK_ZONE = { x: 1740, z: 1180, radius: 60 };
+export const TATA_ZOO_ZONE = { x: 1840, z: 1160, radius: 54 };
+export const DIMNA_LAKE_ZONE = { x: 1880, z: 1020, radius: 74 };
+
 export const WATERFALL_ZONES = [
   { id: 'tamasin_wf', name: 'Tamasin Waterfall', x: 640, z: -60, radius: 85 },
   { id: 'maludah_wf', name: 'Maludah Waterfall', x: 630, z: 120, radius: 85 },
+  { id: 'netarhat_wf', name: 'Upper Ghaghri Waterfall (Netarhat)', x: 132, z: 488, radius: 85 },
+  { id: 'lodh_wf', name: 'Lodh Falls (Latehar)', x: -140, z: 740, radius: 130 },
+  { id: 'hundru_wf', name: 'Hundru Falls (Ranchi)', x: 1460, z: 480, radius: 135 },
+  { id: 'jonha_wf', name: 'Jonha Falls (Ranchi)', x: 1420, z: 680, radius: 120 },
+  { id: 'dassam_wf', name: 'Dassam Falls (Ranchi)', x: 1280, z: 920, radius: 125 },
 ];
 
 export const LANDMARKS: LandmarkDef[] = [
@@ -95,6 +142,48 @@ export const LANDMARKS: LandmarkDef[] = [
   // Future expansion markers prepared in world
   { id: 'dumer_sumer', name: 'Dumer Sumer (Coming Soon)', hindiName: 'डुमेर सुमेर जलप्रपात (आगामी)', x: 710, z: 36, radius: 22, color: '#94a3b8', category: 'expansion', district: 'chatra' },
   { id: 'kunda_palace', name: 'Kunda Palace Ruins (Coming Soon)', hindiName: 'कुंदा किला (आगामी)', x: 340, z: 165, radius: 22, color: '#94a3b8', category: 'expansion', district: 'chatra' },
+  // Palamu Division: Garhwa, Latehar, Betla, Palamu Fort, Netarhat & Ranchi corridor
+  { id: 'garhwa_town', name: 'Garhwa Town', hindiName: 'गढ़वा शहर', x: -295, z: 0, radius: 55, color: '#a3e635', category: 'chowk', district: 'palamu' },
+  { id: 'latehar_town', name: 'Latehar Town', hindiName: 'लातेहार शहर', x: 295, z: 195, radius: 48, color: '#22c55e', category: 'chowk', district: 'palamu' },
+  { id: 'betla_gate', name: 'Betla National Park Gate', hindiName: 'बेतला राष्ट्रीय उद्यान द्वार', x: 0, z: 232, radius: 24, color: '#16a34a', category: 'gateway', district: 'palamu' },
+  { id: 'betla_park', name: 'Betla Wildlife Sanctuary', hindiName: 'बेतला वन्यजीव अभ्यारण्य', x: 18, z: 300, radius: 58, color: '#4ade80', category: 'wildlife', district: 'palamu' },
+  { id: 'palamu_fort', name: 'Palamu Fort (Chero Heritage)', hindiName: 'पलामू किला (ऐतिहासिक)', x: 150, z: 310, radius: 44, color: '#d97706', category: 'fort', district: 'palamu' },
+  { id: 'netarhat_gate', name: 'Netarhat Forest Gateway', hindiName: 'नेतरहाट प्रवेश द्वार', x: 190, z: 412, radius: 26, color: '#10b981', category: 'gateway', district: 'palamu' },
+  { id: 'netarhat_plateau', name: 'Netarhat Hill Station', hindiName: 'नेतरहाट (छोटानागपुर की रानी)', x: 190, z: 470, radius: 52, color: '#34d399', category: 'nature', district: 'palamu' },
+  { id: 'netarhat_wf', name: 'Upper Ghaghri Waterfall', hindiName: 'ऊपरी घाघरी जलप्रपात', x: 132, z: 488, radius: 30, color: '#06b6d4', category: 'waterfall', district: 'palamu' },
+  { id: 'netarhat_viewpoint', name: 'Netarhat Sunset Viewpoint', hindiName: 'नेतरहाट सनसेट पॉइंट', x: 232, z: 492, radius: 26, color: '#fbbf24', category: 'viewpoint', district: 'palamu' },
+  { id: 'netarhat_temple', name: 'Netarhat Hilltop Temple', hindiName: 'नेतरहाट पहाड़ी मंदिर', x: 262, z: 442, radius: 28, color: '#f97316', category: 'temple', district: 'palamu' },
+  { id: 'doordarshan_tower', name: 'Doordarshan TV Tower', hindiName: 'दूरदर्शन केंद्र, डाल्टनगंज', x: 146, z: -92, radius: 22, color: '#f43f5e', category: 'viewpoint', district: 'palamu' },
+  { id: 'heritage_statue', name: 'Gandhi Statue (Heritage Sq.)', hindiName: 'गांधी प्रतिमा · हेरिटेज स्क्वायर', x: -35, z: 35, radius: 16, color: '#facc15', category: 'chowk', district: 'palamu' },
+  { id: 'ranchi_exp', name: 'NH-39 Corridor to Ranchi', hindiName: 'राँची राजमार्ग (NH-39)', x: 445, z: 215, radius: 28, color: '#38bdf8', category: 'gateway', district: 'ramgarh' },
+
+  // ===== ALL-JHARKHAND TOURISM DESTINATIONS (REAL DISTRICTS) =====
+  // Latehar
+  { id: 'lodh_wf', name: 'Lodh Falls (Latehar)', hindiName: 'लोध जलप्रपात, लातेहार', x: -140, z: 740, radius: 48, color: '#0ea5e9', category: 'waterfall', district: 'latehar' },
+  // Hazaribagh
+  { id: 'hazaribagh_lake', name: 'Hazaribagh Lake', hindiName: 'हजारीबाग झील', x: 920, z: -480, radius: 64, color: '#06b6d4', category: 'lake', district: 'hazaribagh' },
+  { id: 'hazaribagh_hill', name: 'Hazaribagh Forest & Hill', hindiName: 'हजारीबाग पहाड़ी व वन', x: 1080, z: -560, radius: 62, color: '#22c55e', category: 'hill', district: 'hazaribagh' },
+  // Ramgarh
+  { id: 'patratu_valley', name: 'Patratu Valley Ghat', hindiName: 'पतरातू घाटी, रामगढ़', x: 940, z: 260, radius: 75, color: '#4ade80', category: 'hill', district: 'ramgarh' },
+  { id: 'patratu_dam', name: 'Patratu Dam & Reservoir', hindiName: 'पतरातू डैम, रामगढ़', x: 1060, z: 120, radius: 78, color: '#0284c7', category: 'dam', district: 'ramgarh' },
+  // Ranchi Region
+  { id: 'jagannath_ranchi', name: 'Jagannath Temple (Ranchi)', hindiName: 'जगन्नाथ मंदिर, राँची', x: 940, z: 620, radius: 48, color: '#f59e0b', category: 'temple', district: 'ranchi' },
+  { id: 'rock_garden', name: 'Rock Garden (Ranchi)', hindiName: 'रॉक गार्डन, राँची', x: 1060, z: 520, radius: 46, color: '#a8a29e', category: 'park', district: 'ranchi' },
+  { id: 'nakshatra_van', name: 'Nakshatra Van (Ranchi)', hindiName: 'नक्षत्र वन, राँची', x: 1140, z: 620, radius: 46, color: '#34d399', category: 'park', district: 'ranchi' },
+  { id: 'hundru_wf', name: 'Hundru Falls (Ranchi)', hindiName: 'हुंडरू जलप्रपात, राँची', x: 1460, z: 480, radius: 56, color: '#0ea5e9', category: 'waterfall', district: 'ranchi' },
+  { id: 'jonha_wf', name: 'Jonha Falls (Ranchi)', hindiName: 'जोन्हा जलप्रपात, राँची', x: 1420, z: 680, radius: 52, color: '#06b6d4', category: 'waterfall', district: 'ranchi' },
+  { id: 'dassam_wf', name: 'Dassam Falls (Ranchi)', hindiName: 'दशम जलप्रपात, राँची', x: 1280, z: 920, radius: 54, color: '#38bdf8', category: 'waterfall', district: 'ranchi' },
+  { id: 'deori_mandir', name: 'Deori Mandir (Tamar)', hindiName: 'देवड़ी मंदिर, तमाड़', x: 1480, z: 980, radius: 48, color: '#ec4899', category: 'temple', district: 'ranchi' },
+  // Giridih
+  { id: 'parasnath_hill', name: 'Parasnath Hill / Shikharji', hindiName: 'पारसनाथ पहाड़ी / शिखरजी, गिरिडीह', x: 1580, z: -480, radius: 85, color: '#fb923c', category: 'hill', district: 'giridih' },
+  // Deoghar
+  { id: 'baidyanath_dham', name: 'Baba Baidyanath Dham', hindiName: 'बाबा बैद्यनाथ धाम, देवघर', x: 2080, z: -760, radius: 78, color: '#fef08a', category: 'temple', district: 'deoghar' },
+  // Dumka
+  { id: 'massanjore_dam', name: 'Massanjore Dam (Dumka)', hindiName: 'मसानजोर डैम, दुमका', x: 2420, z: -340, radius: 86, color: '#0284c7', category: 'dam', district: 'dumka' },
+  // Jamshedpur (East Singhbhum)
+  { id: 'jubilee_park', name: 'Jubilee Park (Jamshedpur)', hindiName: 'जुबली पार्क, जमशेदपुर', x: 1740, z: 1180, radius: 60, color: '#4ade80', category: 'park', district: 'jamshedpur' },
+  { id: 'tata_zoo', name: 'Tata Steel Zoological Park', hindiName: 'टाटा स्टील चिड़ियाघर, जमशेदपुर', x: 1840, z: 1160, radius: 54, color: '#a3e635', category: 'zoo', district: 'jamshedpur' },
+  { id: 'dimna_lake', name: 'Dimna Lake (Jamshedpur)', hindiName: 'डिम्ना झील, जमशेदपुर', x: 1880, z: 1020, radius: 74, color: '#0ea5e9', category: 'lake', district: 'jamshedpur' },
 ];
 
 export const TRAFFIC_LIGHT_INTERSECTIONS = [
@@ -185,17 +274,47 @@ export function getDistrictAt(x: number): 'palamu' | 'chatra' {
 }
 
 export function getLocationNameAt(x: number, z: number): string {
-  let closest = x >= 270 ? 'Chatra District' : 'Medininagar';
+  if (x < -210) return 'Garhwa District';
+  if (z > 395 && x > 80 && x < 320) {
+    if (Math.hypot(x - NETARHAT_TEMPLE_ZONE.x, z - NETARHAT_TEMPLE_ZONE.z) < 28) return 'Netarhat Hilltop Temple';
+    if (Math.hypot(x - NETARHAT_WATERFALL_ZONE.x, z - NETARHAT_WATERFALL_ZONE.z) < 30) return 'Upper Ghaghri Waterfall';
+    if (Math.hypot(x - NETARHAT_VIEWPOINT_ZONE.x, z - NETARHAT_VIEWPOINT_ZONE.z) < 26) return 'Netarhat Sunset Viewpoint';
+    return 'Netarhat Hill Station';
+  }
+  if (z > 220 && z <= 395) {
+    if (Math.hypot(x - PALAMU_FORT_ZONE.x, z - PALAMU_FORT_ZONE.z) < 42) return 'Palamu Fort';
+    if (Math.hypot(x - BETLA_ZONE.x, z - BETLA_ZONE.z) < 62) return 'Betla National Park';
+  }
   if (x >= 210 && x < 380 && Math.abs(z) < 42) {
     return 'Palamu – Chatra Highway';
   }
+  let closest = x >= 1900 ? (z < -520 ? 'Deoghar Region' : z < 200 ? 'Dumka Region' : 'Jamshedpur Region') : x >= 1350 && z < -250 ? 'Giridih Region' : x >= 760 && z < -250 ? 'Hazaribagh Region' : x >= 760 && z < 350 ? 'Ramgarh Region' : x >= 760 ? 'Ranchi Region' : x >= 270 ? 'Chatra District' : 'Medininagar';
   let minDist = Infinity;
   for (const lm of LANDMARKS) {
     const d = Math.hypot(x - lm.x, z - lm.z);
-    if (d < lm.radius && d < minDist) {
+    if (d < Math.max(lm.radius, 45) && d < minDist) {
       minDist = d;
       closest = lm.name;
     }
   }
   return closest;
+}
+
+export type WorldBiome = 'city' | 'forest' | 'waterfall' | 'temple' | 'hill' | 'lake' | 'highway';
+
+export function getBiomeAt(x: number, z: number): WorldBiome {
+  for (const wf of WATERFALL_ZONES) {
+    if (Math.hypot(x - wf.x, z - wf.z) < wf.radius) return 'waterfall';
+  }
+  for (const lm of LANDMARKS) {
+    if (Math.hypot(x - lm.x, z - lm.z) < Math.max(lm.radius * 1.1, 48)) {
+      if (lm.category === 'temple') return 'temple';
+      if (lm.category === 'lake' || lm.category === 'dam') return 'lake';
+      if (lm.category === 'hill' || lm.category === 'viewpoint') return 'hill';
+      if (lm.category === 'wildlife' || lm.category === 'nature' || lm.category === 'park') return 'forest';
+    }
+  }
+  if (x >= -150 && x <= 170 && z >= -140 && z <= 170) return 'city';
+  if (Math.abs(z) < 28 && x >= 170 && x <= 900) return 'highway';
+  return 'forest';
 }

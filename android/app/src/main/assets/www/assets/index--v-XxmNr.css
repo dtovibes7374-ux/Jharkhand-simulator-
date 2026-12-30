@@ -183,8 +183,6 @@
     --text-3xl--line-height: calc(2.25 / 1.875);
     --text-4xl: 2.25rem;
     --text-4xl--line-height: calc(2.5 / 2.25);
-    --text-5xl: 3rem;
-    --text-5xl--line-height: 1;
     --text-7xl: 4.5rem;
     --text-7xl--line-height: 1;
     --font-weight-normal: 400;
@@ -583,6 +581,10 @@
     left: 50%;
   }
 
+  .left-2 {
+    left: calc(var(--spacing) * 2);
+  }
+
   .left-2\.5 {
     left: calc(var(--spacing) * 2.5);
   }
@@ -621,10 +623,6 @@
 
   .z-\[60\] {
     z-index: 60;
-  }
-
-  .z-\[80\] {
-    z-index: 80;
   }
 
   .z-\[85\] {
@@ -1895,16 +1893,6 @@
     }
   }
 
-  .bg-amber-950\/30 {
-    background-color: #4619014d;
-  }
-
-  @supports (color: color-mix(in lab, red, red)) {
-    .bg-amber-950\/30 {
-      background-color: color-mix(in oklab, var(--color-amber-950) 30%, transparent);
-    }
-  }
-
   .bg-amber-950\/35 {
     background-color: #46190159;
   }
@@ -2367,6 +2355,16 @@
     }
   }
 
+  .bg-slate-950\/75 {
+    background-color: #020618bf;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .bg-slate-950\/75 {
+      background-color: color-mix(in oklab, var(--color-slate-950) 75%, transparent);
+    }
+  }
+
   .bg-slate-950\/85 {
     background-color: #020618d9;
   }
@@ -2494,16 +2492,6 @@
   @supports (color: color-mix(in lab, red, red)) {
     .bg-zinc-900\/70 {
       background-color: color-mix(in oklab, var(--color-zinc-900) 70%, transparent);
-    }
-  }
-
-  .bg-zinc-900\/80 {
-    background-color: #18181bcc;
-  }
-
-  @supports (color: color-mix(in lab, red, red)) {
-    .bg-zinc-900\/80 {
-      background-color: color-mix(in oklab, var(--color-zinc-900) 80%, transparent);
     }
   }
 
@@ -3043,11 +3031,6 @@
     line-height: var(--tw-leading, var(--text-4xl--line-height));
   }
 
-  .text-5xl {
-    font-size: var(--text-5xl);
-    line-height: var(--tw-leading, var(--text-5xl--line-height));
-  }
-
   .text-base {
     font-size: var(--text-base);
     line-height: var(--tw-leading, var(--text-base--line-height));
@@ -3348,6 +3331,16 @@
 
   .text-slate-300 {
     color: var(--color-slate-300);
+  }
+
+  .text-slate-300\/75 {
+    color: #cad5e2bf;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .text-slate-300\/75 {
+      color: color-mix(in oklab, var(--color-slate-300) 75%, transparent);
+    }
   }
 
   .text-slate-400 {
@@ -3771,10 +3764,6 @@
 
     .hover\:bg-zinc-700:hover {
       background-color: var(--color-zinc-700);
-    }
-
-    .hover\:bg-zinc-800:hover {
-      background-color: var(--color-zinc-800);
     }
 
     .hover\:bg-zinc-900:hover {

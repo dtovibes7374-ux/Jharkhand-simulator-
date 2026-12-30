@@ -151,6 +151,154 @@ addNode('kunda_pin', 340, 165);
 connect('hw_forest_mid', 'kunda_turn');
 connect('kunda_turn', 'kunda_pin');
 
+// Garhwa District (west across North Koel River bridge)
+addNode('garhwa_bridge', -222, 0);
+addNode('garhwa_center', -295, 0);
+addNode('garhwa_n', -295, -45);
+addNode('garhwa_s', -295, 45);
+connect('bridge_west', 'garhwa_bridge');
+connect('garhwa_bridge', 'garhwa_center');
+connect('garhwa_center', 'garhwa_n');
+connect('garhwa_center', 'garhwa_s');
+
+// Betla National Park, Palamu Fort, Latehar & Ranchi expansion
+addNode('betla_gate', 0, 232);
+addNode('betla_center', 0, 300);
+addNode('betla_east', 65, 310);
+addNode('fort_gate', 118, 310);
+addNode('fort_courtyard', 150, 310);
+addNode('latehar_hw', 295, 0);
+addNode('latehar_center', 295, 195);
+addNode('ranchi_pin', 445, 215);
+
+connect('south_mid', 'betla_gate');
+connect('betla_gate', 'betla_center');
+connect('betla_center', 'betla_east');
+connect('betla_east', 'fort_gate');
+connect('fort_gate', 'fort_courtyard');
+connect('hw_palamu_exit', 'latehar_hw');
+connect('latehar_hw', 'hw_forest_mid');
+connect('latehar_hw', 'latehar_center');
+connect('latehar_center', 'fort_courtyard');
+connect('latehar_center', 'ranchi_pin');
+
+// Netarhat Ghat Hill Road, Forest Gateway, Waterfall, Viewpoint & Hilltop Temple
+addNode('netarhat_approach', 150, 365);
+addNode('netarhat_gate', 190, 412);
+addNode('netarhat_center', 190, 470);
+addNode('netarhat_wf', 132, 488);
+addNode('netarhat_view', 232, 492);
+addNode('netarhat_temple', 262, 442);
+
+connect('fort_courtyard', 'netarhat_approach');
+connect('netarhat_approach', 'netarhat_gate');
+connect('netarhat_gate', 'netarhat_center');
+connect('netarhat_center', 'netarhat_wf');
+connect('netarhat_center', 'netarhat_view');
+connect('netarhat_center', 'netarhat_temple');
+connect('netarhat_view', 'netarhat_temple');
+
+// ==================== ALL-JHARKHAND HIGHWAY & TOURISM ROAD NETWORK ====================
+// Latehar -> Lodh Falls scenic forest road
+addNode('lodh_turn', -12, 560);
+addNode('lodh_mid', -86, 650);
+addNode('lodh_view', -140, 740);
+connect('netarhat_center', 'lodh_turn');
+connect('betla_center', 'lodh_turn');
+connect('lodh_turn', 'lodh_mid');
+connect('lodh_mid', 'lodh_view');
+
+// Chatra / NH-39 -> Ramgarh (Patratu Dam & Patratu Valley Hairpin Ghat)
+addNode('nh_ramgarh_jct', 740, 0);
+addNode('patratu_dam_n', 920, 60);
+addNode('patratu_dam_node', 1060, 120);
+// Patratu Valley winding S-curve hairpin nodes!
+addNode('patratu_hp1', 840, 150);
+addNode('patratu_hp2', 915, 205);
+addNode('patratu_hp3', 870, 260);
+addNode('patratu_hp4', 940, 260);
+addNode('patratu_hp5', 990, 325);
+addNode('patratu_exit', 950, 405);
+
+connect('ch_e_0', 'nh_ramgarh_jct');
+connect('ranchi_pin', 'nh_ramgarh_jct');
+connect('nh_ramgarh_jct', 'patratu_dam_n');
+connect('patratu_dam_n', 'patratu_dam_node');
+connect('nh_ramgarh_jct', 'patratu_hp1');
+connect('patratu_hp1', 'patratu_hp2');
+connect('patratu_hp2', 'patratu_hp3');
+connect('patratu_hp3', 'patratu_hp4');
+connect('patratu_hp4', 'patratu_hp5');
+connect('patratu_hp5', 'patratu_exit');
+connect('patratu_dam_node', 'patratu_hp4');
+
+// Ranchi Ring & Tourism Destinations
+addNode('ranchi_rock', 1060, 520);
+addNode('ranchi_hub', 1060, 620);
+addNode('ranchi_jagannath', 940, 620);
+addNode('ranchi_nakshatra', 1140, 620);
+addNode('ranchi_east', 1280, 620);
+addNode('hundru_jct', 1350, 480);
+addNode('hundru_view', 1460, 480);
+addNode('jonha_view', 1420, 680);
+addNode('dassam_jct', 1280, 780);
+addNode('dassam_view', 1280, 920);
+addNode('deori_jct', 1410, 960);
+addNode('deori_view', 1480, 980);
+
+connect('patratu_exit', 'ranchi_rock');
+connect('patratu_exit', 'ranchi_jagannath');
+connect('ranchi_rock', 'ranchi_hub');
+connect('ranchi_jagannath', 'ranchi_hub');
+connect('ranchi_hub', 'ranchi_nakshatra');
+connect('ranchi_nakshatra', 'ranchi_east');
+connect('ranchi_east', 'hundru_jct');
+connect('hundru_jct', 'hundru_view');
+connect('ranchi_east', 'jonha_view');
+connect('ranchi_east', 'dassam_jct');
+connect('dassam_jct', 'dassam_view');
+connect('dassam_view', 'deori_jct');
+connect('deori_jct', 'deori_view');
+
+// NH-33 North: Ramgarh -> Hazaribagh Lake & Forest Hills
+addNode('hz_jct', 880, -240);
+addNode('hz_lake', 920, -480);
+addNode('hz_hill', 1080, -560);
+connect('nh_ramgarh_jct', 'hz_jct');
+connect('patratu_dam_node', 'hz_jct');
+connect('itkhori_gate', 'hz_lake');
+connect('hz_jct', 'hz_lake');
+connect('hz_lake', 'hz_hill');
+
+// Hazaribagh -> Giridih (Parasnath Hill / Shikharji)
+addNode('parasnath_base', 1420, -480);
+addNode('parasnath_top', 1580, -480);
+connect('hz_hill', 'parasnath_base');
+connect('parasnath_base', 'parasnath_top');
+
+// Giridih -> Deoghar (Baba Baidyanath Dham)
+addNode('deoghar_hw', 1840, -640);
+addNode('baidyanath_dham', 2080, -760);
+connect('parasnath_base', 'deoghar_hw');
+connect('deoghar_hw', 'baidyanath_dham');
+
+// Deoghar -> Dumka (Massanjore Dam)
+addNode('dumka_jct', 2260, -520);
+addNode('massanjore_dam', 2420, -340);
+connect('baidyanath_dham', 'dumka_jct');
+connect('dumka_jct', 'massanjore_dam');
+
+// Ranchi (Deori Mandir / NH-33) -> Jamshedpur (Jubilee Park, Tata Zoo, Dimna Lake)
+addNode('jsr_hw_mid', 1640, 1080);
+addNode('jsr_jubilee', 1740, 1180);
+addNode('jsr_zoo', 1840, 1160);
+addNode('jsr_dimna', 1880, 1020);
+connect('deori_view', 'jsr_hw_mid');
+connect('jsr_hw_mid', 'jsr_jubilee');
+connect('jsr_jubilee', 'jsr_zoo');
+connect('jsr_zoo', 'jsr_dimna');
+connect('jsr_hw_mid', 'jsr_dimna');
+
 export const ROAD_GRAPH_NODES: RoadNode[] = Object.values(NODES);
 
 export function findNearestRoadNode(x: number, z: number): RoadNode {

@@ -19,8 +19,8 @@ export type MenuOverlay =
   | 'phone'
   | 'store';
 export type CameraMode = 0 | 1 | 2 | 3; // 0 Close, 1 Far, 2 Cockpit / First Person, 3 Cinematic Orbit
-export type GraphicsQuality = 'LOW' | 'MEDIUM' | 'HIGH';
-export type WeatherMode = 'clear' | 'cloudy' | 'rain';
+export type GraphicsQuality = 'LOW' | 'MEDIUM' | 'HIGH' | 'ULTRA';
+export type WeatherMode = 'clear' | 'cloudy' | 'rain' | 'heavy_rain' | 'fog' | 'mist';
 export type LanguageMode = 'both' | 'hindi' | 'english';
 
 export type VehicleCategory =
@@ -306,6 +306,9 @@ export type InteractKind =
   | 'store'
   | 'temple'
   | 'waterfall'
+  | 'gate'
+  | 'viewpoint'
+  | 'wildlife'
   | 'sales_npc';
 
 export interface InteractPrompt {

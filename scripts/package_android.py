@@ -26,7 +26,8 @@ def sync_web_bundle() -> None:
             continue
         dest = WWW_DIR / item.name
         if item.is_dir():
-            shutil.copytree(item, dest)
+            ignore = shutil.ignore_patterns("aistudio") if item.name == "assets" else None
+            shutil.copytree(item, dest, ignore=ignore)
         else:
             shutil.copy2(item, dest)
     print(f"Synced dist/ -> {WWW_DIR.relative_to(ROOT)}")

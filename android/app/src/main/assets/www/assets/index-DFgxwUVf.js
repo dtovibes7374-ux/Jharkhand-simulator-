@@ -32774,6 +32774,169 @@ var TorusGeometry = class TorusGeometry extends BufferGeometry {
 	}
 };
 /**
+* Creates a tube that extrudes along a 3D curve.
+*
+* ```js
+* class CustomSinCurve extends THREE.Curve {
+*
+* 	constructor( scale = 1 ) {
+*
+* 		super();
+* 		this.scale = scale;
+*
+* 	}
+*
+* 	getPoint( t, optionalTarget = new THREE.Vector3() ) {
+*
+* 		const tx = t * 3 - 1.5;
+* 		const ty = Math.sin( 2 * Math.PI * t );
+* 		const tz = 0;
+*
+* 		return optionalTarget.set( tx, ty, tz ).multiplyScalar( this.scale );
+* 	}
+*
+* }
+*
+* const path = new CustomSinCurve( 10 );
+* const geometry = new THREE.TubeGeometry( path, 20, 2, 8, false );
+* const material = new THREE.MeshBasicMaterial( { color: 0x00ff00 } );
+* const mesh = new THREE.Mesh( geometry, material );
+* scene.add( mesh );
+* ```
+*
+* @augments BufferGeometry
+* @demo scenes/geometry-browser.html#TubeGeometry
+*/
+var TubeGeometry = class TubeGeometry extends BufferGeometry {
+	/**
+	* Constructs a new tube geometry.
+	*
+	* @param {Curve} [path=QuadraticBezierCurve3] - A 3D curve defining the path of the tube.
+	* @param {number} [tubularSegments=64] - The number of segments that make up the tube.
+	* @param {number} [radius=1] -The radius of the tube.
+	* @param {number} [radialSegments=8] - The number of segments that make up the cross-section.
+	* @param {boolean} [closed=false] - Whether the tube is closed or not.
+	*/
+	constructor(path = new QuadraticBezierCurve3(new Vector3(-1, -1, 0), new Vector3(-1, 1, 0), new Vector3(1, 1, 0)), tubularSegments = 64, radius = 1, radialSegments = 8, closed = false) {
+		super();
+		this.type = "TubeGeometry";
+		/**
+		* Holds the constructor parameters that have been
+		* used to generate the geometry. Any modification
+		* after instantiation does not change the geometry.
+		*
+		* @type {Object}
+		*/
+		this.parameters = {
+			path,
+			tubularSegments,
+			radius,
+			radialSegments,
+			closed
+		};
+		const frames = path.computeFrenetFrames(tubularSegments, closed);
+		/**
+		* The tangents of the Frenet frames along the path.
+		*
+		* @type {Array<Vector3>}
+		* @readonly
+		*/
+		this.tangents = frames.tangents;
+		/**
+		* The normals of the Frenet frames along the path.
+		*
+		* @type {Array<Vector3>}
+		* @readonly
+		*/
+		this.normals = frames.normals;
+		/**
+		* The binormals of the Frenet frames along the path.
+		*
+		* @type {Array<Vector3>}
+		* @readonly
+		*/
+		this.binormals = frames.binormals;
+		const vertex = new Vector3();
+		const normal = new Vector3();
+		const uv = new Vector2();
+		let P = new Vector3();
+		const vertices = [];
+		const normals = [];
+		const uvs = [];
+		const indices = [];
+		generateBufferData();
+		this.setIndex(indices);
+		this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+		this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+		this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+		function generateBufferData() {
+			for (let i = 0; i < tubularSegments; i++) generateSegment(i);
+			generateSegment(closed === false ? tubularSegments : 0);
+			generateUVs();
+			generateIndices();
+		}
+		function generateSegment(i) {
+			P = path.getPointAt(i / tubularSegments, P);
+			const N = frames.normals[i];
+			const B = frames.binormals[i];
+			for (let j = 0; j <= radialSegments; j++) {
+				const v = j / radialSegments * Math.PI * 2;
+				const sin = Math.sin(v);
+				const cos = -Math.cos(v);
+				normal.x = cos * N.x + sin * B.x;
+				normal.y = cos * N.y + sin * B.y;
+				normal.z = cos * N.z + sin * B.z;
+				normal.normalize();
+				normals.push(normal.x, normal.y, normal.z);
+				vertex.x = P.x + radius * normal.x;
+				vertex.y = P.y + radius * normal.y;
+				vertex.z = P.z + radius * normal.z;
+				vertices.push(vertex.x, vertex.y, vertex.z);
+			}
+		}
+		function generateIndices() {
+			for (let j = 1; j <= tubularSegments; j++) for (let i = 1; i <= radialSegments; i++) {
+				const a = (radialSegments + 1) * (j - 1) + (i - 1);
+				const b = (radialSegments + 1) * j + (i - 1);
+				const c = (radialSegments + 1) * j + i;
+				const d = (radialSegments + 1) * (j - 1) + i;
+				indices.push(a, b, d);
+				indices.push(b, c, d);
+			}
+		}
+		function generateUVs() {
+			for (let i = 0; i <= tubularSegments; i++) for (let j = 0; j <= radialSegments; j++) {
+				uv.x = i / tubularSegments;
+				uv.y = j / radialSegments;
+				uvs.push(uv.x, uv.y);
+			}
+		}
+	}
+	copy(source) {
+		super.copy(source);
+		this.parameters = Object.assign({}, source.parameters);
+		this.tangents = source.tangents;
+		this.normals = source.normals;
+		this.binormals = source.binormals;
+		return this;
+	}
+	toJSON() {
+		const data = super.toJSON();
+		data.path = this.parameters.path.toJSON();
+		return data;
+	}
+	/**
+	* Factory method for creating an instance of this class from the given
+	* JSON object.
+	*
+	* @param {Object} data - A JSON object representing the serialized geometry.
+	* @return {TubeGeometry} A new instance.
+	*/
+	static fromJSON(data) {
+		return new TubeGeometry(new Curves[data.path.type]().fromJSON(data.path), data.tubularSegments, data.radius, data.radialSegments, data.closed);
+	}
+};
+/**
 * Provides utility functions for managing uniforms.
 *
 * @module UniformsUtils
@@ -51105,9 +51268,11 @@ var AudioManager = class {
 var PhysicsWorld = class {
 	constructor() {
 		this.colliders = [];
-		this.worldBound = 800;
-		this.minZBound = -300;
-		this.maxZBound = 300;
+		this.minXBound = -520;
+		this.worldBound = 2680;
+		this.minZBound = -980;
+		this.maxZBound = 1420;
+		this.riverXMin = -214;
 		this.riverXMax = -152;
 	}
 	clear() {
@@ -51120,16 +51285,39 @@ var PhysicsWorld = class {
 			maxX: cx + width * .5,
 			minZ: cz - depth * .5,
 			maxZ: cz + depth * .5,
-			maxY: height
+			maxY: height,
+			enabled: true
 		});
 	}
-	resolveCircle(x, z, radius) {
-		const minWest = Math.abs(z) < 9.5 ? -175 + radius : this.riverXMax + radius;
-		let rx = Math.max(minWest, Math.min(this.worldBound - radius, x));
-		let rz = Math.max(this.minZBound + radius, Math.min(this.maxZBound - radius, z));
-		let hit = rx !== x || rz !== z;
+	setColliderEnabled(id, enabled) {
+		for (let i = 0; i < this.colliders.length; i++) if (this.colliders[i].id === id) this.colliders[i].enabled = enabled;
+	}
+	updateBox(id, cx, cz, width, depth, height = 10) {
 		for (let i = 0; i < this.colliders.length; i++) {
 			const b = this.colliders[i];
+			if (b.id === id) {
+				b.minX = cx - width * .5;
+				b.maxX = cx + width * .5;
+				b.minZ = cz - depth * .5;
+				b.maxZ = cz + depth * .5;
+				b.maxY = height;
+				return;
+			}
+		}
+		this.addBox(id, cx, cz, width, depth, height);
+	}
+	resolveCircle(x, z, radius) {
+		let rx = Math.max(this.minXBound + radius, Math.min(this.worldBound - radius, x));
+		let rz = Math.max(this.minZBound + radius, Math.min(this.maxZBound - radius, z));
+		let hit = rx !== x || rz !== z;
+		if (!(Math.abs(rz) < 10.5) && rx > this.riverXMin - radius && rx < this.riverXMax + radius) {
+			hit = true;
+			const midRiver = (this.riverXMin + this.riverXMax) * .5;
+			rx = rx >= midRiver ? this.riverXMax + radius : this.riverXMin - radius;
+		}
+		for (let i = 0; i < this.colliders.length; i++) {
+			const b = this.colliders[i];
+			if (b.enabled === false) continue;
 			const closestX = Math.max(b.minX, Math.min(rx, b.maxX));
 			const closestZ = Math.max(b.minZ, Math.min(rz, b.maxZ));
 			const dx = rx - closestX;
@@ -51169,6 +51357,7 @@ var PhysicsWorld = class {
 			const sz = targetZ + (camZ - targetZ) * t;
 			for (let i = 0; i < this.colliders.length; i++) {
 				const b = this.colliders[i];
+				if (b.enabled === false) continue;
 				if (b.maxY < 2.2) continue;
 				if (sx > b.minX - pad && sx < b.maxX + pad && sz > b.minZ - pad && sz < b.maxZ + pad) {
 					const safeT = Math.max(.22, (s - 1) / steps);
@@ -51185,15 +51374,57 @@ var PhysicsWorld = class {
 		};
 	}
 	groundHeightAt(x, z) {
-		const hx = x - 390;
-		const hz = z + 175;
-		const d = Math.hypot(hx, hz);
-		if (d < 78) {
-			if (d <= 22) return 18;
-			const t = (78 - d) / 56;
-			return t * t * (3 - 2 * t) * 18;
+		let h = 0;
+		const kx = x - 390;
+		const kz = z + 175;
+		const kd = Math.hypot(kx, kz);
+		if (kd < 78) {
+			if (kd <= 22) h = Math.max(h, 18);
+			else {
+				const t = (78 - kd) / 56;
+				h = Math.max(h, t * t * (3 - 2 * t) * 18);
+			}
 		}
-		return 0;
+		const nx = x - 190;
+		const nz = z - 470;
+		const nd = Math.hypot(nx * .72, nz * 1);
+		if (nd < 105) {
+			if (nd <= 58) h = Math.max(h, 16);
+			else {
+				const t = (105 - nd) / 47;
+				h = Math.max(h, t * t * (3 - 2 * t) * 16);
+			}
+		}
+		const tx = x - 262;
+		const tz = z - 442;
+		const td = Math.hypot(tx, tz);
+		if (td < 42) {
+			if (td <= 17) h = Math.max(h, 24);
+			else {
+				const t = (42 - td) / 25;
+				h = Math.max(h, 16 + t * t * (3 - 2 * t) * 8);
+			}
+		}
+		const addHill = (cx, cz, outerR, flatR, peak, sx = 1, sz = 1) => {
+			const d = Math.hypot((x - cx) * sx, (z - cz) * sz);
+			if (d < outerR) {
+				if (d <= flatR) h = Math.max(h, peak);
+				else {
+					const t = (outerR - d) / (outerR - flatR);
+					h = Math.max(h, t * t * (3 - 2 * t) * peak);
+				}
+			}
+		};
+		addHill(940, 260, 155, 42, 26, .85, 1);
+		addHill(940, 620, 68, 22, 16);
+		addHill(1080, -560, 145, 36, 26, .9, 1);
+		addHill(1580, -480, 210, 42, 54);
+		addHill(2320, -420, 130, 28, 24);
+		addHill(2520, -250, 130, 28, 22);
+		addHill(1980, 940, 155, 40, 28);
+		addHill(-140, 740, 95, 28, 14);
+		addHill(1100, 600, 340, 160, 4);
+		return h;
 	}
 };
 // src/game/textures.ts
@@ -51805,19 +52036,202 @@ var KUNDA_PALACE_PIN = {
 	x: 340,
 	z: 165
 };
-var WATERFALL_ZONES = [{
-	id: "tamasin_wf",
-	name: "Tamasin Waterfall",
-	x: 640,
-	z: -60,
-	radius: 85
-}, {
-	id: "maludah_wf",
-	name: "Maludah Waterfall",
-	x: 630,
+var GARHWA_ZONE = {
+	x: -295,
+	z: 0,
+	radius: 55
+};
+var BETLA_GATE_ZONE = {
+	x: 0,
+	z: 232,
+	radius: 14
+};
+var BETLA_ZONE = {
+	x: 18,
+	z: 300,
+	radius: 58
+};
+var PALAMU_FORT_ZONE = {
+	x: 150,
+	z: 310,
+	radius: 44
+};
+var PALAMU_FORT_GATE_ZONE = {
+	x: 118,
+	z: 310,
+	radius: 14
+};
+var NETARHAT_GATE_ZONE = {
+	x: 190,
+	z: 412,
+	radius: 16
+};
+var NETARHAT_ZONE = {
+	x: 190,
+	z: 470,
+	radius: 66
+};
+var NETARHAT_WATERFALL_ZONE = {
+	x: 132,
+	z: 488,
+	radius: 26
+};
+var NETARHAT_VIEWPOINT_ZONE = {
+	x: 232,
+	z: 492,
+	radius: 22
+};
+var NETARHAT_TEMPLE_ZONE = {
+	x: 262,
+	z: 442,
+	radius: 26
+};
+var RANCHI_EXPANSION_PIN = {
+	x: 445,
+	z: 215,
+	radius: 26
+};
+var LODH_FALLS_ZONE = {
+	x: -140,
+	z: 740,
+	radius: 42
+};
+var HAZARIBAGH_LAKE_ZONE = {
+	x: 920,
+	z: -480,
+	radius: 64
+};
+var HAZARIBAGH_HILL_ZONE = {
+	x: 1080,
+	z: -560,
+	radius: 62
+};
+var PATRATU_VALLEY_ZONE = {
+	x: 940,
+	z: 260,
+	radius: 75
+};
+var PATRATU_DAM_ZONE = {
+	x: 1060,
 	z: 120,
+	radius: 78
+};
+var JAGANNATH_TEMPLE_ZONE = {
+	x: 940,
+	z: 620,
+	radius: 44
+};
+var ROCK_GARDEN_ZONE = {
+	x: 1060,
+	z: 520,
+	radius: 42
+};
+var NAKSHATRA_VAN_ZONE = {
+	x: 1140,
+	z: 620,
+	radius: 44
+};
+var HUNDRU_FALLS_ZONE = {
+	x: 1460,
+	z: 480,
+	radius: 52
+};
+var JONHA_FALLS_ZONE = {
+	x: 1420,
+	z: 680,
+	radius: 48
+};
+var DASSAM_FALLS_ZONE = {
+	x: 1280,
+	z: 920,
+	radius: 50
+};
+var DEORI_MANDIR_ZONE = {
+	x: 1480,
+	z: 980,
+	radius: 42
+};
+var PARASNATH_HILL_ZONE = {
+	x: 1580,
+	z: -480,
 	radius: 85
-}];
+};
+var BAIDYANATH_DHAM_ZONE = {
+	x: 2080,
+	z: -760,
+	radius: 78
+};
+var MASSANJORE_DAM_ZONE = {
+	x: 2420,
+	z: -340,
+	radius: 86
+};
+var JUBILEE_PARK_ZONE = {
+	x: 1740,
+	z: 1180,
+	radius: 60
+};
+var TATA_ZOO_ZONE = {
+	x: 1840,
+	z: 1160,
+	radius: 54
+};
+var DIMNA_LAKE_ZONE = {
+	x: 1880,
+	z: 1020,
+	radius: 74
+};
+var WATERFALL_ZONES = [
+	{
+		id: "tamasin_wf",
+		name: "Tamasin Waterfall",
+		x: 640,
+		z: -60,
+		radius: 85
+	},
+	{
+		id: "maludah_wf",
+		name: "Maludah Waterfall",
+		x: 630,
+		z: 120,
+		radius: 85
+	},
+	{
+		id: "netarhat_wf",
+		name: "Upper Ghaghri Waterfall (Netarhat)",
+		x: 132,
+		z: 488,
+		radius: 85
+	},
+	{
+		id: "lodh_wf",
+		name: "Lodh Falls (Latehar)",
+		x: -140,
+		z: 740,
+		radius: 130
+	},
+	{
+		id: "hundru_wf",
+		name: "Hundru Falls (Ranchi)",
+		x: 1460,
+		z: 480,
+		radius: 135
+	},
+	{
+		id: "jonha_wf",
+		name: "Jonha Falls (Ranchi)",
+		x: 1420,
+		z: 680,
+		radius: 120
+	},
+	{
+		id: "dassam_wf",
+		name: "Dassam Falls (Ranchi)",
+		x: 1280,
+		z: 920,
+		radius: 125
+	}
+];
 var LANDMARKS = [
 	{
 		id: "redma",
@@ -52149,6 +52563,347 @@ var LANDMARKS = [
 		color: "#94a3b8",
 		category: "expansion",
 		district: "chatra"
+	},
+	{
+		id: "garhwa_town",
+		name: "Garhwa Town",
+		hindiName: "गढ़वा शहर",
+		x: -295,
+		z: 0,
+		radius: 55,
+		color: "#a3e635",
+		category: "chowk",
+		district: "palamu"
+	},
+	{
+		id: "latehar_town",
+		name: "Latehar Town",
+		hindiName: "लातेहार शहर",
+		x: 295,
+		z: 195,
+		radius: 48,
+		color: "#22c55e",
+		category: "chowk",
+		district: "palamu"
+	},
+	{
+		id: "betla_gate",
+		name: "Betla National Park Gate",
+		hindiName: "बेतला राष्ट्रीय उद्यान द्वार",
+		x: 0,
+		z: 232,
+		radius: 24,
+		color: "#16a34a",
+		category: "gateway",
+		district: "palamu"
+	},
+	{
+		id: "betla_park",
+		name: "Betla Wildlife Sanctuary",
+		hindiName: "बेतला वन्यजीव अभ्यारण्य",
+		x: 18,
+		z: 300,
+		radius: 58,
+		color: "#4ade80",
+		category: "wildlife",
+		district: "palamu"
+	},
+	{
+		id: "palamu_fort",
+		name: "Palamu Fort (Chero Heritage)",
+		hindiName: "पलामू किला (ऐतिहासिक)",
+		x: 150,
+		z: 310,
+		radius: 44,
+		color: "#d97706",
+		category: "fort",
+		district: "palamu"
+	},
+	{
+		id: "netarhat_gate",
+		name: "Netarhat Forest Gateway",
+		hindiName: "नेतरहाट प्रवेश द्वार",
+		x: 190,
+		z: 412,
+		radius: 26,
+		color: "#10b981",
+		category: "gateway",
+		district: "palamu"
+	},
+	{
+		id: "netarhat_plateau",
+		name: "Netarhat Hill Station",
+		hindiName: "नेतरहाट (छोटानागपुर की रानी)",
+		x: 190,
+		z: 470,
+		radius: 52,
+		color: "#34d399",
+		category: "nature",
+		district: "palamu"
+	},
+	{
+		id: "netarhat_wf",
+		name: "Upper Ghaghri Waterfall",
+		hindiName: "ऊपरी घाघरी जलप्रपात",
+		x: 132,
+		z: 488,
+		radius: 30,
+		color: "#06b6d4",
+		category: "waterfall",
+		district: "palamu"
+	},
+	{
+		id: "netarhat_viewpoint",
+		name: "Netarhat Sunset Viewpoint",
+		hindiName: "नेतरहाट सनसेट पॉइंट",
+		x: 232,
+		z: 492,
+		radius: 26,
+		color: "#fbbf24",
+		category: "viewpoint",
+		district: "palamu"
+	},
+	{
+		id: "netarhat_temple",
+		name: "Netarhat Hilltop Temple",
+		hindiName: "नेतरहाट पहाड़ी मंदिर",
+		x: 262,
+		z: 442,
+		radius: 28,
+		color: "#f97316",
+		category: "temple",
+		district: "palamu"
+	},
+	{
+		id: "doordarshan_tower",
+		name: "Doordarshan TV Tower",
+		hindiName: "दूरदर्शन केंद्र, डाल्टनगंज",
+		x: 146,
+		z: -92,
+		radius: 22,
+		color: "#f43f5e",
+		category: "viewpoint",
+		district: "palamu"
+	},
+	{
+		id: "heritage_statue",
+		name: "Gandhi Statue (Heritage Sq.)",
+		hindiName: "गांधी प्रतिमा · हेरिटेज स्क्वायर",
+		x: -35,
+		z: 35,
+		radius: 16,
+		color: "#facc15",
+		category: "chowk",
+		district: "palamu"
+	},
+	{
+		id: "ranchi_exp",
+		name: "NH-39 Corridor to Ranchi",
+		hindiName: "राँची राजमार्ग (NH-39)",
+		x: 445,
+		z: 215,
+		radius: 28,
+		color: "#38bdf8",
+		category: "gateway",
+		district: "ramgarh"
+	},
+	{
+		id: "lodh_wf",
+		name: "Lodh Falls (Latehar)",
+		hindiName: "लोध जलप्रपात, लातेहार",
+		x: -140,
+		z: 740,
+		radius: 48,
+		color: "#0ea5e9",
+		category: "waterfall",
+		district: "latehar"
+	},
+	{
+		id: "hazaribagh_lake",
+		name: "Hazaribagh Lake",
+		hindiName: "हजारीबाग झील",
+		x: 920,
+		z: -480,
+		radius: 64,
+		color: "#06b6d4",
+		category: "lake",
+		district: "hazaribagh"
+	},
+	{
+		id: "hazaribagh_hill",
+		name: "Hazaribagh Forest & Hill",
+		hindiName: "हजारीबाग पहाड़ी व वन",
+		x: 1080,
+		z: -560,
+		radius: 62,
+		color: "#22c55e",
+		category: "hill",
+		district: "hazaribagh"
+	},
+	{
+		id: "patratu_valley",
+		name: "Patratu Valley Ghat",
+		hindiName: "पतरातू घाटी, रामगढ़",
+		x: 940,
+		z: 260,
+		radius: 75,
+		color: "#4ade80",
+		category: "hill",
+		district: "ramgarh"
+	},
+	{
+		id: "patratu_dam",
+		name: "Patratu Dam & Reservoir",
+		hindiName: "पतरातू डैम, रामगढ़",
+		x: 1060,
+		z: 120,
+		radius: 78,
+		color: "#0284c7",
+		category: "dam",
+		district: "ramgarh"
+	},
+	{
+		id: "jagannath_ranchi",
+		name: "Jagannath Temple (Ranchi)",
+		hindiName: "जगन्नाथ मंदिर, राँची",
+		x: 940,
+		z: 620,
+		radius: 48,
+		color: "#f59e0b",
+		category: "temple",
+		district: "ranchi"
+	},
+	{
+		id: "rock_garden",
+		name: "Rock Garden (Ranchi)",
+		hindiName: "रॉक गार्डन, राँची",
+		x: 1060,
+		z: 520,
+		radius: 46,
+		color: "#a8a29e",
+		category: "park",
+		district: "ranchi"
+	},
+	{
+		id: "nakshatra_van",
+		name: "Nakshatra Van (Ranchi)",
+		hindiName: "नक्षत्र वन, राँची",
+		x: 1140,
+		z: 620,
+		radius: 46,
+		color: "#34d399",
+		category: "park",
+		district: "ranchi"
+	},
+	{
+		id: "hundru_wf",
+		name: "Hundru Falls (Ranchi)",
+		hindiName: "हुंडरू जलप्रपात, राँची",
+		x: 1460,
+		z: 480,
+		radius: 56,
+		color: "#0ea5e9",
+		category: "waterfall",
+		district: "ranchi"
+	},
+	{
+		id: "jonha_wf",
+		name: "Jonha Falls (Ranchi)",
+		hindiName: "जोन्हा जलप्रपात, राँची",
+		x: 1420,
+		z: 680,
+		radius: 52,
+		color: "#06b6d4",
+		category: "waterfall",
+		district: "ranchi"
+	},
+	{
+		id: "dassam_wf",
+		name: "Dassam Falls (Ranchi)",
+		hindiName: "दशम जलप्रपात, राँची",
+		x: 1280,
+		z: 920,
+		radius: 54,
+		color: "#38bdf8",
+		category: "waterfall",
+		district: "ranchi"
+	},
+	{
+		id: "deori_mandir",
+		name: "Deori Mandir (Tamar)",
+		hindiName: "देवड़ी मंदिर, तमाड़",
+		x: 1480,
+		z: 980,
+		radius: 48,
+		color: "#ec4899",
+		category: "temple",
+		district: "ranchi"
+	},
+	{
+		id: "parasnath_hill",
+		name: "Parasnath Hill / Shikharji",
+		hindiName: "पारसनाथ पहाड़ी / शिखरजी, गिरिडीह",
+		x: 1580,
+		z: -480,
+		radius: 85,
+		color: "#fb923c",
+		category: "hill",
+		district: "giridih"
+	},
+	{
+		id: "baidyanath_dham",
+		name: "Baba Baidyanath Dham",
+		hindiName: "बाबा बैद्यनाथ धाम, देवघर",
+		x: 2080,
+		z: -760,
+		radius: 78,
+		color: "#fef08a",
+		category: "temple",
+		district: "deoghar"
+	},
+	{
+		id: "massanjore_dam",
+		name: "Massanjore Dam (Dumka)",
+		hindiName: "मसानजोर डैम, दुमका",
+		x: 2420,
+		z: -340,
+		radius: 86,
+		color: "#0284c7",
+		category: "dam",
+		district: "dumka"
+	},
+	{
+		id: "jubilee_park",
+		name: "Jubilee Park (Jamshedpur)",
+		hindiName: "जुबली पार्क, जमशेदपुर",
+		x: 1740,
+		z: 1180,
+		radius: 60,
+		color: "#4ade80",
+		category: "park",
+		district: "jamshedpur"
+	},
+	{
+		id: "tata_zoo",
+		name: "Tata Steel Zoological Park",
+		hindiName: "टाटा स्टील चिड़ियाघर, जमशेदपुर",
+		x: 1840,
+		z: 1160,
+		radius: 54,
+		color: "#a3e635",
+		category: "zoo",
+		district: "jamshedpur"
+	},
+	{
+		id: "dimna_lake",
+		name: "Dimna Lake (Jamshedpur)",
+		hindiName: "डिम्ना झील, जमशेदपुर",
+		x: 1880,
+		z: 1020,
+		radius: 74,
+		color: "#0ea5e9",
+		category: "lake",
+		district: "jamshedpur"
 	}
 ];
 var TRAFFIC_LIGHT_INTERSECTIONS = [
@@ -52752,12 +53507,23 @@ function getDistrictAt(x) {
 	return x >= 270 ? "chatra" : "palamu";
 }
 function getLocationNameAt(x, z) {
-	let closest = x >= 270 ? "Chatra District" : "Medininagar";
+	if (x < -210) return "Garhwa District";
+	if (z > 395 && x > 80 && x < 320) {
+		if (Math.hypot(x - NETARHAT_TEMPLE_ZONE.x, z - NETARHAT_TEMPLE_ZONE.z) < 28) return "Netarhat Hilltop Temple";
+		if (Math.hypot(x - NETARHAT_WATERFALL_ZONE.x, z - NETARHAT_WATERFALL_ZONE.z) < 30) return "Upper Ghaghri Waterfall";
+		if (Math.hypot(x - NETARHAT_VIEWPOINT_ZONE.x, z - NETARHAT_VIEWPOINT_ZONE.z) < 26) return "Netarhat Sunset Viewpoint";
+		return "Netarhat Hill Station";
+	}
+	if (z > 220 && z <= 395) {
+		if (Math.hypot(x - PALAMU_FORT_ZONE.x, z - PALAMU_FORT_ZONE.z) < 42) return "Palamu Fort";
+		if (Math.hypot(x - BETLA_ZONE.x, z - BETLA_ZONE.z) < 62) return "Betla National Park";
+	}
 	if (x >= 210 && x < 380 && Math.abs(z) < 42) return "Palamu – Chatra Highway";
+	let closest = x >= 1900 ? z < -520 ? "Deoghar Region" : z < 200 ? "Dumka Region" : "Jamshedpur Region" : x >= 1350 && z < -250 ? "Giridih Region" : x >= 760 && z < -250 ? "Hazaribagh Region" : x >= 760 && z < 350 ? "Ramgarh Region" : x >= 760 ? "Ranchi Region" : x >= 270 ? "Chatra District" : "Medininagar";
 	let minDist = 1e400;
 	for (const lm of LANDMARKS) {
 		const d = Math.hypot(x - lm.x, z - lm.z);
-		if (d < lm.radius && d < minDist) {
+		if (d < Math.max(lm.radius, 45) && d < minDist) {
 			minDist = d;
 			closest = lm.name;
 		}
@@ -53415,13 +54181,13 @@ function buildDaltonganjCity(textures, physics, maxAnisotropy) {
 	const showroomTurntables = [];
 	const houseUpgradeMeshes = {};
 	const lodSmallProps = [];
-	const terrain = new Mesh(trackGeo(new PlaneGeometry(1900, 1200)), trackMat(new MeshStandardMaterial({
+	const terrain = new Mesh(trackGeo(new PlaneGeometry(3600, 2900)), trackMat(new MeshStandardMaterial({
 		map: textures.grassMap,
 		roughness: .96,
 		metalness: 0
 	})));
 	terrain.rotation.x = -Math.PI / 2;
-	terrain.position.set(280, -.04, 0);
+	terrain.position.set(1080, -.05, 220);
 	terrain.receiveShadow = true;
 	group.add(terrain);
 	const farmGeo = trackGeo(new PlaneGeometry(24, 34));
@@ -55705,6 +56471,2448 @@ function buildChatraDistrict(textures, physics, maxAnisotropy) {
 		dispose: () => disposables.forEach((d) => d.dispose())
 	};
 }
+// src/game/city/PalamuNetarhatBuilder.ts
+function makeCanvasTex(w, h, draw, maxAnisotropy, disposables) {
+	const c = document.createElement("canvas");
+	c.width = w;
+	c.height = h;
+	draw(c.getContext("2d"), w, h);
+	const tex = new CanvasTexture(c);
+	tex.colorSpace = SRGBColorSpace;
+	tex.anisotropy = Math.min(8, maxAnisotropy);
+	tex.needsUpdate = true;
+	disposables.push(tex);
+	return tex;
+}
+function buildPalamuNetarhatWorld(textures, physics, maxAnisotropy) {
+	const group = new Group();
+	const disposables = [];
+	const gates = [];
+	const elephants = [];
+	const waterfallSheets = [];
+	const mistGroups = [];
+	const templeFlags = [];
+	const trackGeo = (g) => {
+		disposables.push(g);
+		return g;
+	};
+	const trackMat = (m) => {
+		disposables.push(m);
+		return m;
+	};
+	const roadMat = trackMat(new MeshStandardMaterial({
+		map: textures.asphaltMap,
+		roughnessMap: textures.asphaltRoughness,
+		roughness: .88,
+		metalness: .04,
+		polygonOffset: true,
+		polygonOffsetFactor: -1,
+		polygonOffsetUnits: -1
+	}));
+	const dirtMat = trackMat(new MeshStandardMaterial({
+		color: 9135939,
+		roughness: .96
+	}));
+	const redEarthMat = trackMat(new MeshStandardMaterial({
+		color: 0x9b6440,
+		roughness: .97
+	}));
+	const concreteMat = trackMat(new MeshStandardMaterial({
+		color: 0xb7b3a8,
+		roughness: .9
+	}));
+	trackMat(new MeshStandardMaterial({
+		color: 0xe2e8f0,
+		roughness: .78
+	}));
+	const yellowLineMat = trackMat(new MeshStandardMaterial({
+		color: 0xf59e0b,
+		roughness: .78
+	}));
+	const darkMetalMat = trackMat(new MeshStandardMaterial({
+		color: 2500910,
+		roughness: .42,
+		metalness: .72
+	}));
+	const steelMat = trackMat(new MeshStandardMaterial({
+		color: 0xcbd5e1,
+		roughness: .25,
+		metalness: .88
+	}));
+	const woodMat = trackMat(new MeshStandardMaterial({
+		color: 6109727,
+		roughness: .88
+	}));
+	const darkWoodMat = trackMat(new MeshStandardMaterial({
+		color: 3875602,
+		roughness: .9
+	}));
+	const barrierRedMat = trackMat(new MeshStandardMaterial({
+		color: 0xdc2626,
+		roughness: .5
+	}));
+	const barrierWhiteMat = trackMat(new MeshStandardMaterial({
+		color: 0xf8fafc,
+		roughness: .45
+	}));
+	const fortStoneTex = makeCanvasTex(512, 512, (ctx, w, h) => {
+		ctx.fillStyle = "#9a8062";
+		ctx.fillRect(0, 0, w, h);
+		let s = 42;
+		const rand = () => (s = s * 1664525 + 0x3c6ef35f >>> 0) / 4294967296;
+		for (let y = 0; y < h; y += 22) {
+			const shift = (y / 22 | 0) % 2 === 0 ? 0 : 20;
+			for (let x = -20; x < w; x += 44) {
+				const v = rand();
+				ctx.fillStyle = v > .65 ? "#b39570" : v > .3 ? "#876d52" : "#6f5c49";
+				ctx.fillRect(x + shift + 1, y + 1, 42, 20);
+			}
+		}
+		for (let i = 0; i < 420; i++) {
+			ctx.fillStyle = rand() > .4 ? "rgba(65, 58, 42, 0.22)" : "rgba(92, 108, 66, 0.16)";
+			const r = 6 + rand() * 24;
+			ctx.beginPath();
+			ctx.arc(rand() * w, rand() * h, r, 0, Math.PI * 2);
+			ctx.fill();
+		}
+		for (let i = 0; i < 36; i++) {
+			ctx.fillStyle = "rgba(42, 36, 30, 0.2)";
+			ctx.fillRect(rand() * w, 0, 2 + rand() * 8, h * (.4 + rand() * .6));
+		}
+	}, maxAnisotropy, disposables);
+	fortStoneTex.wrapS = RepeatWrapping;
+	fortStoneTex.wrapT = RepeatWrapping;
+	fortStoneTex.repeat.set(2, 2);
+	const fortStoneMat = trackMat(new MeshStandardMaterial({
+		map: fortStoneTex,
+		roughness: .94,
+		bumpMap: textures.concreteBump,
+		bumpScale: .08
+	}));
+	const fortDarkMat = trackMat(new MeshStandardMaterial({
+		map: fortStoneTex,
+		color: 8153172,
+		roughness: .96
+	}));
+	const vineMat = trackMat(new MeshStandardMaterial({
+		color: 3103272,
+		roughness: .9
+	}));
+	const rockMat = trackMat(new MeshStandardMaterial({
+		color: 6045230,
+		roughness: .95
+	}));
+	const darkRockMat = trackMat(new MeshStandardMaterial({
+		color: 3877410,
+		roughness: .96
+	}));
+	const templeStoneMat = trackMat(new MeshStandardMaterial({
+		color: 0xe7cca2,
+		roughness: .78
+	}));
+	const templeSaffronMat = trackMat(new MeshStandardMaterial({
+		color: 0xd97706,
+		roughness: .55
+	}));
+	const templeRedMat = trackMat(new MeshStandardMaterial({
+		color: 0xb91c1c,
+		roughness: .58
+	}));
+	const goldMat = trackMat(new MeshStandardMaterial({
+		color: 0xfbbf24,
+		roughness: .26,
+		metalness: .82
+	}));
+	const bronzeMat = trackMat(new MeshStandardMaterial({
+		color: 7034414,
+		roughness: .34,
+		metalness: .86
+	}));
+	const treeTrunkMat = trackMat(new MeshStandardMaterial({
+		map: textures.barkMap,
+		color: 7032376,
+		roughness: .96
+	}));
+	const leafMat = trackMat(new MeshStandardMaterial({
+		map: textures.leafClusterMap,
+		alphaTest: .44,
+		side: 2,
+		roughness: .88
+	}));
+	const addFlatRoad = (x1, z1, x2, z2, w = 12, useDirt = false, yOffset = .036) => {
+		const dx = x2 - x1;
+		const dz = z2 - z1;
+		const len = Math.hypot(dx, dz) + w * .42;
+		const angle = Math.atan2(dx, dz);
+		const mesh = new Mesh(trackGeo(new PlaneGeometry(w, len)), useDirt ? dirtMat : roadMat);
+		mesh.rotation.x = -Math.PI / 2;
+		mesh.rotation.z = -angle;
+		mesh.position.set((x1 + x2) * .5, yOffset, (z1 + z2) * .5);
+		mesh.receiveShadow = true;
+		group.add(mesh);
+		if (!useDirt) {
+			const steps = Math.max(2, Math.floor(len / 14));
+			for (let i = 1; i < steps; i++) {
+				const t = i / steps;
+				const dash = new Mesh(trackGeo(new PlaneGeometry(.3, 4.4)), yellowLineMat);
+				dash.rotation.x = -Math.PI / 2;
+				dash.rotation.z = -angle;
+				dash.position.set(x1 + dx * t, yOffset + .02, z1 + dz * t);
+				group.add(dash);
+			}
+		}
+	};
+	const addHillRoad = (pts, w = 9.5, useDirt = false) => {
+		const mat = useDirt ? dirtMat : roadMat;
+		for (let i = 0; i < pts.length - 1; i++) {
+			const [x1, z1] = pts[i];
+			const [x2, z2] = pts[i + 1];
+			const total = Math.hypot(x2 - x1, z2 - z1);
+			const segs = Math.max(4, Math.ceil(total / 5));
+			for (let s = 0; s < segs; s++) {
+				const t0 = s / segs;
+				const t1 = (s + 1) / segs;
+				const ax = x1 + (x2 - x1) * t0;
+				const az = z1 + (z2 - z1) * t0;
+				const bx = x1 + (x2 - x1) * t1;
+				const bz = z1 + (z2 - z1) * t1;
+				const ay = physics.groundHeightAt(ax, az);
+				const by = physics.groundHeightAt(bx, bz);
+				const mx = (ax + bx) * .5;
+				const mz = (az + bz) * .5;
+				const my = (ay + by) * .5 + .14;
+				const dx = bx - ax;
+				const dz = bz - az;
+				const dy = by - ay;
+				const lenH = Math.hypot(dx, dz);
+				const len3 = Math.hypot(lenH, dy) + .7;
+				const yaw = Math.atan2(dx, dz);
+				const pitch = -Math.atan2(dy, lenH);
+				const slab = new Mesh(trackGeo(new BoxGeometry(w, .22, len3)), mat);
+				slab.position.set(mx, my - .08, mz);
+				slab.rotation.order = "YXZ";
+				slab.rotation.y = yaw;
+				slab.rotation.x = pitch;
+				slab.receiveShadow = true;
+				group.add(slab);
+			}
+		}
+	};
+	const trunkPositions = [];
+	const crownMatrices = [];
+	const trunkMatrices = [];
+	const _dummy = new Object3D();
+	const queueTree = (x, z, scale = 1, addCollider = false, id = "") => {
+		const y = physics.groundHeightAt(x, z);
+		trunkPositions.push({
+			x,
+			z,
+			s: scale,
+			y
+		});
+		_dummy.position.set(x, y + 3.2 * scale, z);
+		_dummy.rotation.set(0, (x * 13 + z * 7) % 628 / 100, 0);
+		_dummy.scale.set(scale, scale, scale);
+		_dummy.updateMatrix();
+		trunkMatrices.push(_dummy.matrix.clone());
+		for (let tier = 0; tier < 3; tier++) {
+			const cy = y + (5.8 + tier * 1.65) * scale;
+			const cs = (1.18 - tier * .2) * scale;
+			for (let rot = 0; rot < 2; rot++) {
+				_dummy.position.set(x, cy, z);
+				_dummy.rotation.set(tier * .14 - .07, rot * (Math.PI * .5) + tier * .8 + x * .3, (tier - 1) * .1);
+				_dummy.scale.set(cs, cs * .92, cs);
+				_dummy.updateMatrix();
+				crownMatrices.push(_dummy.matrix.clone());
+			}
+		}
+		if (addCollider) physics.addBox(id || `pn_tree_${Math.round(x)}_${Math.round(z)}`, x, z, .95 * scale, .95 * scale, 6 * scale);
+	};
+	const addNeutralBuilding = (id, x, z, w, d, h, wallHex, title, sub, signBg = "#1e3a8a", rotY = 0) => {
+		const y = physics.groundHeightAt(x, z);
+		const bg = new Group();
+		bg.position.set(x, y, z);
+		bg.rotation.y = rotY;
+		const body = new Mesh(trackGeo(new BoxGeometry(w, h, d)), trackMat(new MeshStandardMaterial({
+			color: wallHex,
+			roughness: .88,
+			bumpMap: textures.concreteBump,
+			bumpScale: .04
+		})));
+		body.position.y = h * .5;
+		body.castShadow = true;
+		body.receiveShadow = true;
+		bg.add(body);
+		const roof = new Mesh(trackGeo(new BoxGeometry(w + .5, .55, d + .5)), concreteMat);
+		roof.position.y = h + .25;
+		bg.add(roof);
+		const shutter = new Mesh(trackGeo(new BoxGeometry(w * .62, 2.8, .16)), trackMat(new MeshStandardMaterial({
+			color: 3359061,
+			roughness: .55,
+			metalness: .45
+		})));
+		shutter.position.set(0, 1.4, d * .5 + .05);
+		bg.add(shutter);
+		const awning = new Mesh(trackGeo(new BoxGeometry(w * .8, .18, 1.8)), trackMat(new MeshStandardMaterial({
+			color: 0xf766e,
+			roughness: .7
+		})));
+		awning.position.set(0, 3.25, d * .5 + .85);
+		awning.rotation.x = .22;
+		bg.add(awning);
+		if (h >= 7) for (const wx of [-w * .26, w * .26]) {
+			const win = new Mesh(trackGeo(new BoxGeometry(1.4, 1.3, .12)), trackMat(new MeshStandardMaterial({
+				color: 1976635,
+				roughness: .15,
+				metalness: .8
+			})));
+			win.position.set(wx, h * .68, d * .5 + .04);
+			bg.add(win);
+		}
+		if (title) {
+			const sTex = createSignboardTexture(title, sub || "", signBg, "#fef3c7", "#f59e0b", maxAnisotropy);
+			disposables.push(sTex);
+			const board = new Mesh(trackGeo(new BoxGeometry(Math.min(w * .9, 8.2), 1.45, .18)), trackMat(new MeshStandardMaterial({
+				map: sTex,
+				roughness: .42
+			})));
+			board.position.set(0, 4.15, d * .5 + .18);
+			bg.add(board);
+		}
+		group.add(bg);
+		const colW = Math.abs(Math.sin(rotY)) > .7 ? d : w;
+		const colD = Math.abs(Math.sin(rotY)) > .7 ? w : d;
+		physics.addBox(id, x, z, colW, colD, h);
+	};
+	const buildDaltonganjSignArch = (x, z, rotY, width = 17.5, height = 6.6) => {
+		const g = new Group();
+		g.position.set(x, 0, z);
+		g.rotation.y = rotY;
+		const postMat = trackMat(new MeshStandardMaterial({
+			color: 4530712,
+			roughness: .55,
+			metalness: .35
+		}));
+		for (const sx of [-width * .5, width * .5]) {
+			const post = new Mesh(trackGeo(new CylinderGeometry(.28, .34, height, 10)), postMat);
+			post.position.set(sx, height * .5, 0);
+			post.castShadow = true;
+			g.add(post);
+			const bracket = new Mesh(trackGeo(new BoxGeometry(1.5, .3, .3)), postMat);
+			bracket.position.set(sx - Math.sign(sx) * .7, height - 1.35, 0);
+			bracket.rotation.z = Math.sign(sx) * .65;
+			g.add(bracket);
+		}
+		const fasciaTex = makeCanvasTex(1024, 256, (ctx, cw, ch) => {
+			ctx.fillStyle = "#dde1e4";
+			ctx.fillRect(0, 0, cw, ch);
+			ctx.strokeStyle = "#9aa1a8";
+			ctx.lineWidth = 8;
+			ctx.strokeRect(4, 4, cw - 8, ch - 8);
+			const grad = ctx.createLinearGradient(0, 0, 0, ch);
+			grad.addColorStop(0, "rgba(255,255,255,0.45)");
+			grad.addColorStop(1, "rgba(130,136,142,0.18)");
+			ctx.fillStyle = grad;
+			ctx.fillRect(0, 0, cw, ch);
+			for (const cx of [145, cw - 145]) {
+				ctx.beginPath();
+				ctx.arc(cx, ch * .5, 72, 0, Math.PI * 2);
+				ctx.fillStyle = "#b91c1c";
+				ctx.fill();
+				ctx.beginPath();
+				ctx.arc(cx, ch * .5, 50, 0, Math.PI * 2);
+				ctx.fillStyle = "#f8fafc";
+				ctx.fill();
+				ctx.beginPath();
+				ctx.arc(cx, ch * .5, 34, 0, Math.PI * 2);
+				ctx.strokeStyle = "#b91c1c";
+				ctx.lineWidth = 5;
+				ctx.stroke();
+				ctx.fillStyle = "#1e3a8a";
+				ctx.font = "bold 26px sans-serif";
+				ctx.textAlign = "center";
+				ctx.textBaseline = "middle";
+				ctx.fillText("DTO", cx, ch * .5);
+			}
+			ctx.fillStyle = "#b91c1c";
+			ctx.textAlign = "center";
+			ctx.textBaseline = "middle";
+			ctx.font = "bold 92px sans-serif";
+			ctx.fillText("डाल्टनगंज", cw * .5, ch * .44);
+			ctx.fillStyle = "#7f1d1d";
+			ctx.font = "bold 34px sans-serif";
+			ctx.fillText("आपकी यात्रा मंगलमय हो", cw * .5, ch * .78);
+		}, maxAnisotropy, disposables);
+		const fascia = new Mesh(trackGeo(new BoxGeometry(width + .8, 2.75, .52)), trackMat(new MeshStandardMaterial({
+			map: fasciaTex,
+			roughness: .48,
+			metalness: .12
+		})));
+		fascia.position.set(0, height - .1, 0);
+		fascia.castShadow = true;
+		g.add(fascia);
+		for (const sx of [-width * .5, width * .5]) {
+			const base = new Mesh(trackGeo(new BoxGeometry(1.1, .8, 1.1)), concreteMat);
+			base.position.set(sx, .4, 0);
+			g.add(base);
+		}
+		group.add(g);
+	};
+	const buildWelcomeArch = (x, z, title, sub, rotY = 0, bg = "#14532d", width = 16.5) => {
+		const g = new Group();
+		g.position.set(x, 0, z);
+		g.rotation.y = rotY;
+		for (const sx of [-width * .5, width * .5]) {
+			const pillar = new Mesh(trackGeo(new CylinderGeometry(.32, .36, 7.6, 8)), darkMetalMat);
+			pillar.position.set(sx, 3.8, 0);
+			pillar.castShadow = true;
+			g.add(pillar);
+		}
+		const beam = new Mesh(trackGeo(new BoxGeometry(width + .8, .45, .45)), darkMetalMat);
+		beam.position.set(0, 7.5, 0);
+		const tex = createSignboardTexture(title, sub, bg, "#fef08a", "#f59e0b", maxAnisotropy);
+		disposables.push(tex);
+		const board = new Mesh(trackGeo(new BoxGeometry(Math.min(width - 2.4, 13.4), 2.4, .3)), trackMat(new MeshStandardMaterial({
+			map: tex,
+			roughness: .42
+		})));
+		board.position.set(0, 7.15, 0);
+		g.add(beam, board);
+		group.add(g);
+	};
+	const buildBarrierGate = (id, name, hindiName, x, z, span, rotY = 0) => {
+		const baseY = physics.groundHeightAt(x, z);
+		const g = new Group();
+		g.position.set(x, baseY, z);
+		g.rotation.y = rotY;
+		const postGeo = trackGeo(new BoxGeometry(.6, 2.2, .6));
+		const postL = new Mesh(postGeo, concreteMat);
+		postL.position.set(-span * .5, 1.1, 0);
+		postL.castShadow = true;
+		const postR = new Mesh(postGeo, concreteMat);
+		postR.position.set(span * .5, 1.1, 0);
+		postR.castShadow = true;
+		g.add(postL, postR);
+		const pivot = new Group();
+		pivot.position.set(-span * .5, 1.32, 0);
+		const segCount = 6;
+		const segLen = span / segCount;
+		for (let i = 0; i < segCount; i++) {
+			const seg = new Mesh(trackGeo(new BoxGeometry(segLen, .24, .16)), i % 2 === 0 ? barrierRedMat : barrierWhiteMat);
+			seg.position.set((i + .5) * segLen, 0, 0);
+			seg.castShadow = true;
+			pivot.add(seg);
+		}
+		g.add(pivot);
+		group.add(g);
+		const colId = `gate_${id}`;
+		const colW = Math.abs(Math.sin(rotY)) > .7 ? 1.2 : span;
+		const colD = Math.abs(Math.sin(rotY)) > .7 ? span : 1.2;
+		physics.addBox(colId, x, z, colW, colD, 2.6);
+		gates.push({
+			id,
+			name,
+			hindiName,
+			x,
+			z,
+			colliderId: colId,
+			pivotLeft: pivot,
+			open: false,
+			angle: 0,
+			targetAngle: 0,
+			kind: "barrier"
+		});
+	};
+	buildDaltonganjSignArch(216, 0, Math.PI * .5, 18.2, 6.8);
+	buildDaltonganjSignArch(-146, 0, Math.PI * .5, 17, 6.6);
+	buildDaltonganjSignArch(-96, -72, 0, 15.2, 6.2);
+	addNeutralBuilding("dto_gate_stall_l", -108, -74, 4.4, 3.2, 3.2, 0x9a3412, "SNACKS & TEA", "नाश्ता व चाय", "#7c2d12", 0);
+	addNeutralBuilding("dto_gate_stall_r", -84, -74, 4.4, 3.2, 3.2, 0xf766e, "GENERAL STORE", "दैनिक सामान", "#14532d", 0);
+	{
+		const tx = 146;
+		const tz = -92;
+		const tg = new Group();
+		tg.position.set(tx, 0, tz);
+		const pad = new Mesh(trackGeo(new BoxGeometry(22, .25, 22)), concreteMat);
+		pad.position.y = .12;
+		pad.receiveShadow = true;
+		tg.add(pad);
+		const shaftMat = trackMat(new MeshStandardMaterial({
+			color: 0xc2bcb0,
+			roughness: .9,
+			bumpMap: textures.concreteBump,
+			bumpScale: .06
+		}));
+		const shaft = new Mesh(trackGeo(new CylinderGeometry(1.45, 3.35, 42, 18)), shaftMat);
+		shaft.position.y = 21;
+		shaft.castShadow = true;
+		shaft.receiveShadow = true;
+		tg.add(shaft);
+		for (const [ry, rr] of [
+			[17, 3.45],
+			[30, 2.75],
+			[41.5, 2.55]
+		]) {
+			const ring = new Mesh(trackGeo(new CylinderGeometry(rr, rr * .88, 1.05, 18)), concreteMat);
+			ring.position.y = ry;
+			ring.castShadow = true;
+			tg.add(ring);
+			const rail = new Mesh(trackGeo(new TorusGeometry(rr - .1, .08, 6, 20)), darkMetalMat);
+			rail.rotation.x = Math.PI / 2;
+			rail.position.y = ry + .85;
+			tg.add(rail);
+		}
+		for (let s = 0; s < 6; s++) {
+			const seg = new Mesh(trackGeo(new CylinderGeometry(.18 + (5 - s) * .04, .22 + (5 - s) * .04, 2.2, 6)), s % 2 === 0 ? barrierRedMat : barrierWhiteMat);
+			seg.position.y = 43.2 + s * 2.1;
+			tg.add(seg);
+		}
+		const beacon = new Mesh(trackGeo(new SphereGeometry(.32, 8, 8)), trackMat(new MeshStandardMaterial({
+			color: 0xff2222,
+			emissive: 0xff1111,
+			emissiveIntensity: 2.2
+		})));
+		beacon.position.y = 55.2;
+		tg.add(beacon);
+		const ctrlHouse = new Mesh(trackGeo(new BoxGeometry(6.8, 4.4, 5.2)), trackMat(new MeshStandardMaterial({
+			color: 0xd8eaf2,
+			roughness: .86
+		})));
+		ctrlHouse.position.set(-5.8, 2.2, 6.2);
+		ctrlHouse.castShadow = true;
+		tg.add(ctrlHouse);
+		const ctrlRoof = new Mesh(trackGeo(new BoxGeometry(7.2, .4, 5.6)), concreteMat);
+		ctrlRoof.position.set(-5.8, 4.5, 6.2);
+		tg.add(ctrlRoof);
+		const pbTex = createSignboardTexture("DOORDARSHAN KENDRA", "दूरदर्शन केंद्र · डाल्टनगंज", "#facc15", "#1e293b", "#78350f", maxAnisotropy);
+		disposables.push(pbTex);
+		const pbSign = new Mesh(trackGeo(new BoxGeometry(4.2, 2, .16)), trackMat(new MeshStandardMaterial({
+			map: pbTex,
+			roughness: .45
+		})));
+		pbSign.position.set(-2.5, 2.1, 10.6);
+		tg.add(pbSign);
+		group.add(tg);
+		physics.addBox("doordarshan_tower", tx, tz, 7, 7, 44);
+		physics.addBox("doordarshan_ctrl", 140.2, -85.8, 6.8, 5.2, 4.6);
+		queueTree(155, -85, 1.05, true, "dd_t1");
+		queueTree(136, -98, 1.12, true, "dd_t2");
+		queueTree(155, -100, .96, true, "dd_t3");
+	}
+	{
+		const sx = -35;
+		const sz = 35;
+		const sg = new Group();
+		sg.position.set(sx, 0, sz);
+		const plinth1 = new Mesh(trackGeo(new BoxGeometry(9.6, .45, 9.6)), concreteMat);
+		plinth1.position.y = .22;
+		plinth1.receiveShadow = true;
+		sg.add(plinth1);
+		const plinth2 = new Mesh(trackGeo(new BoxGeometry(5.6, .95, 5.6)), templeStoneMat);
+		plinth2.position.y = .9;
+		plinth2.castShadow = true;
+		sg.add(plinth2);
+		const fig = new Group();
+		fig.position.y = 1.42;
+		const lap = new Mesh(trackGeo(new CylinderGeometry(1.18, 1.38, .65, 14)), bronzeMat);
+		lap.scale.set(1.15, 1, .85);
+		lap.position.y = .34;
+		lap.castShadow = true;
+		fig.add(lap);
+		const torso = new Mesh(trackGeo(new CylinderGeometry(.68, .82, 1.48, 12)), bronzeMat);
+		torso.position.y = 1.24;
+		torso.castShadow = true;
+		fig.add(torso);
+		const shawlL = new Mesh(trackGeo(new BoxGeometry(.45, 1.35, .72)), bronzeMat);
+		shawlL.position.set(-.56, 1.22, .04);
+		shawlL.rotation.z = .16;
+		fig.add(shawlL);
+		const shawlR = new Mesh(trackGeo(new BoxGeometry(.45, 1.35, .72)), bronzeMat);
+		shawlR.position.set(.56, 1.22, .04);
+		shawlR.rotation.z = -.16;
+		fig.add(shawlR);
+		const hands = new Mesh(trackGeo(new BoxGeometry(.85, .24, .42)), bronzeMat);
+		hands.position.set(0, .72, .62);
+		fig.add(hands);
+		const head = new Mesh(trackGeo(new SphereGeometry(.46, 16, 14)), bronzeMat);
+		head.scale.set(.92, 1.06, .96);
+		head.position.y = 2.42;
+		head.castShadow = true;
+		fig.add(head);
+		for (const side of [-1, 1]) {
+			const ear = new Mesh(trackGeo(new SphereGeometry(.14, 8, 8)), bronzeMat);
+			ear.scale.set(.5, 1.1, .8);
+			ear.position.set(side * .44, 2.38, -.02);
+			fig.add(ear);
+		}
+		sg.add(fig);
+		for (const side of [-4.4, 4.4]) {
+			const railH = new Mesh(trackGeo(new BoxGeometry(8.9, .09, .09)), steelMat);
+			railH.position.set(0, 1.15, side);
+			sg.add(railH);
+			const railV = new Mesh(trackGeo(new BoxGeometry(.09, .09, 8.9)), steelMat);
+			railV.position.set(side, 1.15, 0);
+			sg.add(railV);
+		}
+		for (const rx of [
+			-4.4,
+			0,
+			4.4
+		]) for (const rz of [
+			-4.4,
+			0,
+			4.4
+		]) {
+			if (rx === 0 && rz === 0) continue;
+			const post = new Mesh(trackGeo(new CylinderGeometry(.055, .055, 1.18, 6)), steelMat);
+			post.position.set(rx, .59, rz);
+			sg.add(post);
+		}
+		const potMat = trackMat(new MeshStandardMaterial({
+			color: 0x9a4b2a,
+			roughness: .9
+		}));
+		const shrubMat = trackMat(new MeshStandardMaterial({
+			color: 3107625,
+			roughness: .9
+		}));
+		for (const px of [
+			-3.1,
+			-1.6,
+			1.6,
+			3.1
+		]) {
+			const pot = new Mesh(trackGeo(new CylinderGeometry(.32, .24, .52, 8)), potMat);
+			pot.position.set(px, .72, 3.3);
+			sg.add(pot);
+			const shrub = new Mesh(trackGeo(new DodecahedronGeometry(.38, 0)), shrubMat);
+			shrub.position.set(px, 1.12, 3.3);
+			sg.add(shrub);
+		}
+		group.add(sg);
+		physics.addBox("heritage_statue", sx, sz, 5.8, 5.8, 4.2);
+	}
+	addFlatRoad(-216, 0, -148, 0, 14, false, .12);
+	for (const pz of [-7.6, 7.6]) {
+		const parapet = new Mesh(trackGeo(new BoxGeometry(68, 1.1, .7)), concreteMat);
+		parapet.position.set(-182, .65, pz);
+		parapet.castShadow = true;
+		group.add(parapet);
+	}
+	for (const px of [
+		-202,
+		-182,
+		-162
+	]) {
+		const pier = new Mesh(trackGeo(new BoxGeometry(3.2, 5.5, 16)), concreteMat);
+		pier.position.set(px, -2.5, 0);
+		group.add(pier);
+	}
+	addFlatRoad(-216, 0, -345, 0, 13);
+	addFlatRoad(GARHWA_ZONE.x, -70, GARHWA_ZONE.x, 70, 11);
+	buildWelcomeArch(-232, 0, "GARHWA DISTRICT", "गढ़वा जिला · पलामू प्रमंडल", Math.PI * .5, "#14532d", 15.8);
+	addNeutralBuilding("garhwa_b1", -276, -18, 14, 11, 8.5, 0xd8c6a6, "GARHWA MARKET", "गढ़वा मुख्य बाजार", "#1e3a8a", 0);
+	addNeutralBuilding("garhwa_b2", -316, -18, 12, 10, 7.5, 0xc78962, "AUTO REPAIR", "वाहन मरम्मत", "#7c2d12", 0);
+	addNeutralBuilding("garhwa_b3", -276, 18, 12, 10, 6.8, 0xe2e8f0, "HARDWARE STORE", "हार्डवेयर दुकान", "#0f766e", Math.PI);
+	addNeutralBuilding("garhwa_b4", -318, 18, 13, 11, 9.2, 0xd8b47c, "TEA & SNACKS", "चाय व जलपान", "#78350f", Math.PI);
+	addNeutralBuilding("garhwa_b5", -295, -52, 15, 10, 7, 9684477, "BUS SHELTER", "गढ़वा बस स्टैंड", "#0c4a6e", 0);
+	for (let i = 0; i < 24; i++) {
+		const a = i / 24 * Math.PI * 2;
+		const r = 68 + i % 3 * 14;
+		const tx = GARHWA_ZONE.x + Math.cos(a) * r;
+		const tz = GARHWA_ZONE.z + Math.sin(a) * r;
+		if (tx < -222 && Math.abs(tz) > 12) queueTree(tx, tz, .9 + i % 4 * .12, i % 3 === 0);
+	}
+	addFlatRoad(295, 0, 295, 195, 12);
+	addFlatRoad(295, 195, 150, 310, 11);
+	addFlatRoad(295, 195, RANCHI_EXPANSION_PIN.x, RANCHI_EXPANSION_PIN.z, 12);
+	buildWelcomeArch(295, 128, "LATEHAR DISTRICT", "लातेहार जिला · नेतरहाट मार्ग", 0, "#14532d", 15.2);
+	addNeutralBuilding("lat_b1", 274, 178, 13, 10, 8.2, 0xe8d7b9, "LATEHAR BAZAAR", "लातेहार बाजार", "#1e3a8a", 0);
+	addNeutralBuilding("lat_b2", 318, 178, 12, 10, 7.2, 0xd48e66, "GENERAL STORE", "किराना व दैनिक सामान", "#14532d", 0);
+	addNeutralBuilding("lat_b3", 316, 214, 14, 10, 6.8, 0xe2e8f0, "HIGHWAY DHABA", "भोजनालय", "#7c2d12", Math.PI);
+	buildWelcomeArch(RANCHI_EXPANSION_PIN.x, RANCHI_EXPANSION_PIN.z, "RANCHI · NH-39 (EXPANSION)", "राँची मार्ग · आगामी विस्तार क्षेत्र", Math.PI * .44, "#312e81", 16.5);
+	addFlatRoad(0, 162, 0, 234, 12);
+	addFlatRoad(0, 234, 0, 302, 10, true);
+	addFlatRoad(0, 302, 118, 310, 10, true);
+	{
+		const gx = BETLA_GATE_ZONE.x;
+		const gz = BETLA_GATE_ZONE.z;
+		const gg = new Group();
+		gg.position.set(gx, 0, gz);
+		for (const sx of [-7.5, 7.5]) {
+			const col = new Mesh(trackGeo(new BoxGeometry(1.1, 6.2, 1.1)), fortStoneMat);
+			col.position.set(sx, 3.1, 0);
+			col.castShadow = true;
+			gg.add(col);
+			physics.addBox(`betla_gate_col_${sx}`, gx + sx, gz, 1.2, 1.2, 6.2);
+		}
+		const lintel = new Mesh(trackGeo(new BoxGeometry(16.6, .9, 1.1)), darkWoodMat);
+		lintel.position.set(0, 6.2, 0);
+		gg.add(lintel);
+		const betlaTex = makeCanvasTex(1024, 384, (ctx, cw, ch) => {
+			ctx.fillStyle = "#4e2715";
+			ctx.fillRect(0, 0, cw, ch);
+			ctx.strokeStyle = "#d6b48a";
+			ctx.lineWidth = 10;
+			ctx.strokeRect(12, 12, cw - 24, ch - 24);
+			ctx.fillStyle = "#ffffff";
+			ctx.font = "bold 124px sans-serif";
+			ctx.textAlign = "center";
+			ctx.textBaseline = "middle";
+			ctx.fillText("#Betla", cw * .44, ch * .42);
+			ctx.strokeStyle = "#ffffff";
+			ctx.lineWidth = 7;
+			ctx.beginPath();
+			ctx.arc(cw * .65, ch * .36, 44, 0, Math.PI * 2);
+			ctx.stroke();
+			ctx.fillStyle = "#fef3c7";
+			ctx.font = "bold 46px sans-serif";
+			ctx.fillText("NATIONAL PARK", cw * .5, ch * .72);
+			ctx.font = "24px sans-serif";
+			ctx.fillStyle = "#fed7aa";
+			ctx.fillText("Jharkhand Tourism Development Corporation · पलामू टाइगर रिजर्व", cw * .5, ch * .88);
+		}, maxAnisotropy, disposables);
+		const mainSign = new Mesh(trackGeo(new BoxGeometry(11.2, 3.3, .28)), trackMat(new MeshStandardMaterial({
+			map: betlaTex,
+			roughness: .6
+		})));
+		mainSign.position.set(0, 7.6, 0);
+		gg.add(mainSign);
+		const deerTex = makeCanvasTex(512, 384, (ctx, cw, ch) => {
+			ctx.fillStyle = "#14532d";
+			ctx.fillRect(0, 0, cw, ch);
+			ctx.fillStyle = "#dcfce7";
+			ctx.font = "bold 28px sans-serif";
+			ctx.textAlign = "center";
+			ctx.fillText("वन एवं जलवायु परिवर्तन विभाग, झारखण्ड सरकार", cw * .5, 42);
+			ctx.fillStyle = "#86efac";
+			ctx.fillRect(28, 70, cw - 56, 230);
+			ctx.fillStyle = "#78350f";
+			ctx.beginPath();
+			ctx.ellipse(cw * .5, 210, 62, 42, 0, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.beginPath();
+			ctx.arc(cw * .56, 148, 22, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.fillStyle = "#fef3c7";
+			ctx.font = "bold 26px sans-serif";
+			ctx.fillText("बेतला वन्यजीव अभ्यारण्य", cw * .5, 344);
+		}, maxAnisotropy, disposables);
+		const deerBoard = new Mesh(trackGeo(new BoxGeometry(4.4, 3.2, .22)), trackMat(new MeshStandardMaterial({
+			map: deerTex,
+			roughness: .55
+		})));
+		deerBoard.position.set(-11.2, 3, 1.4);
+		gg.add(deerBoard);
+		for (const px of [-13.3, -9.1]) {
+			const p = new Mesh(trackGeo(new CylinderGeometry(.11, .11, 4.6, 8)), trackMat(new MeshStandardMaterial({
+				color: 1467700,
+				roughness: .6
+			})));
+			p.position.set(px, 2.3, 1.4);
+			gg.add(p);
+		}
+		const fenceMat = trackMat(new MeshStandardMaterial({
+			color: 1467700,
+			roughness: .62
+		}));
+		for (const side of [-1, 1]) {
+			const railTop = new Mesh(trackGeo(new BoxGeometry(24, .14, .14)), fenceMat);
+			railTop.position.set(side * 20, 1.25, 0);
+			gg.add(railTop);
+			const railBot = new Mesh(trackGeo(new BoxGeometry(24, .14, .14)), fenceMat);
+			railBot.position.set(side * 20, .6, 0);
+			gg.add(railBot);
+		}
+		group.add(gg);
+		buildBarrierGate("betla_main", "Betla National Park Gate", "बेतला राष्ट्रीय उद्यान द्वार", gx, gz, 13.4, 0);
+	}
+	const betlaClearing = new Mesh(trackGeo(new CircleGeometry(46, 32)), redEarthMat);
+	betlaClearing.rotation.x = -Math.PI / 2;
+	betlaClearing.position.set(BETLA_ZONE.x, .02, BETLA_ZONE.z);
+	betlaClearing.receiveShadow = true;
+	group.add(betlaClearing);
+	{
+		const wx = -18;
+		const wz = 286;
+		const wt = new Group();
+		wt.position.set(wx, 0, wz);
+		for (const ox of [-2.2, 2.2]) for (const oz of [-2.2, 2.2]) {
+			const leg = new Mesh(trackGeo(new CylinderGeometry(.18, .24, 9, 8)), darkWoodMat);
+			leg.position.set(ox, 4.5, oz);
+			leg.castShadow = true;
+			wt.add(leg);
+		}
+		const deck = new Mesh(trackGeo(new BoxGeometry(6, .35, 6)), woodMat);
+		deck.position.y = 9;
+		wt.add(deck);
+		const roof = new Mesh(trackGeo(new ConeGeometry(4.8, 2.5, 4)), trackMat(new MeshStandardMaterial({
+			color: 1467700,
+			roughness: .8
+		})));
+		roof.rotation.y = Math.PI * .25;
+		roof.position.y = 12.6;
+		wt.add(roof);
+		group.add(wt);
+		physics.addBox("betla_watchtower", wx, wz, 5.2, 5.2, 12);
+	}
+	for (let i = 0; i < 62; i++) {
+		const angle = i * 2.39996;
+		const rad = 18 + Math.sqrt(i) * 8.5;
+		const tx = BETLA_ZONE.x + Math.cos(angle) * rad;
+		const tz = BETLA_ZONE.z + Math.sin(angle) * rad;
+		if (Math.abs(tx) < 10 && tz < 308) continue;
+		if (Math.abs(tz - 306) < 11 && tx > -6 && tx < 102) continue;
+		if (Math.hypot(tx + 18, tz - 286) < 9) continue;
+		queueTree(tx, tz, .95 + i % 5 * .14, rad < 52, `betla_tree_${i}`);
+	}
+	const createElephant = (id, hx, hz, patrolRadius, scale = 1) => {
+		const eg = new Group();
+		const skinMat = trackMat(new MeshStandardMaterial({
+			color: 7106936,
+			roughness: .94,
+			metalness: .04,
+			bumpMap: textures.concreteBump,
+			bumpScale: .12
+		}));
+		const tuskMat = trackMat(new MeshStandardMaterial({
+			color: 0xf4ecd8,
+			roughness: .35
+		}));
+		const darkEarMat = trackMat(new MeshStandardMaterial({
+			color: 5396060,
+			roughness: .95
+		}));
+		const torso = new Mesh(trackGeo(new SphereGeometry(1.45, 16, 12)), skinMat);
+		torso.scale.set(.95, 1.05, 1.62);
+		torso.position.set(0, 2.35, 0);
+		torso.castShadow = true;
+		eg.add(torso);
+		const hump = new Mesh(trackGeo(new SphereGeometry(1.08, 12, 10)), skinMat);
+		hump.scale.set(.98, 1, 1.05);
+		hump.position.set(0, 2.8, .95);
+		hump.castShadow = true;
+		eg.add(hump);
+		const head = new Group();
+		head.position.set(0, 2.75, 2.05);
+		const skull = new Mesh(trackGeo(new SphereGeometry(.96, 14, 12)), skinMat);
+		skull.scale.set(.92, 1.12, .98);
+		skull.castShadow = true;
+		head.add(skull);
+		const eyeMat = trackMat(new MeshStandardMaterial({
+			color: 1118481,
+			roughness: .2
+		}));
+		for (const sx of [-.52, .52]) {
+			const eye = new Mesh(trackGeo(new SphereGeometry(.08, 8, 8)), eyeMat);
+			eye.position.set(sx, .15, .72);
+			head.add(eye);
+		}
+		const ears = [];
+		for (const sx of [-1, 1]) {
+			const earPivot = new Group();
+			earPivot.position.set(sx * .78, .18, -.05);
+			const ear = new Mesh(trackGeo(new CylinderGeometry(.75, .85, .14, 12)), darkEarMat);
+			ear.rotation.z = Math.PI * .5;
+			ear.scale.set(1.15, 1, .85);
+			ear.position.set(sx * .36, -.08, -.2);
+			ear.castShadow = true;
+			earPivot.add(ear);
+			head.add(earPivot);
+			ears.push(earPivot);
+		}
+		for (const sx of [-1, 1]) {
+			const tusk = new Mesh(trackGeo(new CylinderGeometry(.04, .11, 1.65, 8)), tuskMat);
+			tusk.position.set(sx * .42, -.58, .98);
+			tusk.rotation.x = Math.PI * .42;
+			tusk.rotation.z = sx * -.14;
+			tusk.castShadow = true;
+			head.add(tusk);
+		}
+		const trunkSegments = [];
+		let parentObj = head;
+		for (let s = 0; s < 3; s++) {
+			const piv = new Group();
+			piv.position.set(0, s === 0 ? -.35 : -.78, s === 0 ? .78 : .08);
+			const seg = new Mesh(trackGeo(new CylinderGeometry(.28 - s * .05, .23 - s * .05, .88, 10)), skinMat);
+			seg.position.y = -.4;
+			seg.castShadow = true;
+			piv.add(seg);
+			parentObj.add(piv);
+			trunkSegments.push(piv);
+			parentObj = piv;
+		}
+		eg.add(head);
+		const legCoords = [
+			[-.68, 1.15],
+			[.68, 1.15],
+			[-.68, -1.1],
+			[.68, -1.1]
+		];
+		const legs = [];
+		for (const [lx, lz] of legCoords) {
+			const lp = new Group();
+			lp.position.set(lx, 1.75, lz);
+			const leg = new Mesh(trackGeo(new CylinderGeometry(.38, .34, 1.78, 10)), skinMat);
+			leg.position.y = -.88;
+			leg.castShadow = true;
+			lp.add(leg);
+			eg.add(lp);
+			legs.push(lp);
+		}
+		const tail = new Group();
+		tail.position.set(0, 2.2, -2.28);
+		const tMesh = new Mesh(trackGeo(new CylinderGeometry(.08, .05, 1.25, 6)), skinMat);
+		tMesh.position.y = -.6;
+		tail.add(tMesh);
+		eg.add(tail);
+		eg.scale.setScalar(scale);
+		const hy = physics.groundHeightAt(hx, hz);
+		eg.position.set(hx, hy, hz);
+		group.add(eg);
+		const colId = `elephant_${id}`;
+		physics.addBox(colId, hx, hz, 2.6 * scale, 3.6 * scale, 3.8 * scale);
+		elephants.push({
+			id,
+			group: eg,
+			legs,
+			ears,
+			trunkSegments,
+			tail,
+			head,
+			x: hx,
+			z: hz,
+			yaw: Math.random() * Math.PI * 2,
+			homeX: hx,
+			homeZ: hz,
+			patrolRadius,
+			targetX: hx + 6,
+			targetZ: hz + 4,
+			walkPhase: Math.random() * 6,
+			idleTimer: Math.random() * 3,
+			speed: 1.5 + Math.random() * .5,
+			colliderId: colId
+		});
+	};
+	createElephant("tusker_1", 28, 290, 14, 1.08);
+	createElephant("female_2", -10, 322, 12, .94);
+	createElephant("tusker_3", 54, 276, 13, 1.02);
+	{
+		const fx = PALAMU_FORT_ZONE.x;
+		const fz = PALAMU_FORT_ZONE.z;
+		const fg = new Group();
+		fg.position.set(fx, 0, fz);
+		const court = new Mesh(trackGeo(new BoxGeometry(62, .2, 58)), fortDarkMat);
+		court.position.y = .08;
+		court.receiveShadow = true;
+		fg.add(court);
+		const wallH = 9.5;
+		const wN = new Mesh(trackGeo(new BoxGeometry(64, wallH, 3.2)), fortStoneMat);
+		wN.position.set(0, wallH * .5, -30);
+		wN.castShadow = true;
+		wN.receiveShadow = true;
+		fg.add(wN);
+		physics.addBox("fort_wall_n", fx, fz - 30, 64, 3.2, wallH);
+		const wSL = new Mesh(trackGeo(new BoxGeometry(24, wallH, 3.2)), fortStoneMat);
+		wSL.position.set(-20, wallH * .5, 30);
+		wSL.castShadow = true;
+		fg.add(wSL);
+		physics.addBox("fort_wall_sl", fx - 20, fz + 30, 24, 3.2, wallH);
+		const wSR = new Mesh(trackGeo(new BoxGeometry(24, wallH, 3.2)), fortStoneMat);
+		wSR.position.set(20, wallH * .5, 30);
+		wSR.castShadow = true;
+		fg.add(wSR);
+		physics.addBox("fort_wall_sr", fx + 20, fz + 30, 24, 3.2, wallH);
+		const wE = new Mesh(trackGeo(new BoxGeometry(3.2, wallH, 62)), fortStoneMat);
+		wE.position.set(31, wallH * .5, 0);
+		wE.castShadow = true;
+		fg.add(wE);
+		physics.addBox("fort_wall_e", fx + 31, fz, 3.2, 62, wallH);
+		for (const sz of [-18.5, 18.5]) {
+			const wW = new Mesh(trackGeo(new BoxGeometry(3.2, wallH, 23)), fortStoneMat);
+			wW.position.set(-31, wallH * .5, sz);
+			wW.castShadow = true;
+			fg.add(wW);
+			physics.addBox(`fort_wall_w_${sz}`, fx - 31, fz + sz, 3.2, 23, wallH);
+		}
+		for (const bx of [-31, 31]) for (const bz of [-30, 30]) {
+			const bastion = new Mesh(trackGeo(new CylinderGeometry(5.6, 6.2, 12.2, 14)), fortStoneMat);
+			bastion.position.set(bx, 6.1, bz);
+			bastion.castShadow = true;
+			fg.add(bastion);
+		}
+		const gateTower = new Group();
+		gateTower.position.set(-32, 0, 0);
+		for (const pz of [-5.8, 5.8]) {
+			const pier = new Mesh(trackGeo(new BoxGeometry(5.8, 17.5, 4.4)), fortStoneMat);
+			pier.position.set(0, 8.75, pz);
+			pier.castShadow = true;
+			pier.receiveShadow = true;
+			gateTower.add(pier);
+			for (let row = 0; row < 4; row++) {
+				const niche = new Mesh(trackGeo(new BoxGeometry(.4, 1.5, 1.15)), fortDarkMat);
+				niche.position.set(-2.9, 3.2 + row * 2.9, pz);
+				gateTower.add(niche);
+			}
+		}
+		for (const pz of [-7.2, 7.2]) {
+			const turret = new Mesh(trackGeo(new CylinderGeometry(.65, .8, 19.6, 10)), fortStoneMat);
+			turret.position.set(-2.3, 9.8, pz);
+			gateTower.add(turret);
+		}
+		const spandrel = new Mesh(trackGeo(new BoxGeometry(5.8, 6.8, 10.6)), fortStoneMat);
+		spandrel.position.set(0, 14.1, 0);
+		spandrel.castShadow = true;
+		gateTower.add(spandrel);
+		const trimMat = trackMat(new MeshStandardMaterial({
+			color: 3891320,
+			roughness: .72
+		}));
+		const archTrim = new Mesh(trackGeo(new TorusGeometry(3.85, .28, 6, 18, Math.PI)), trimMat);
+		archTrim.rotation.y = Math.PI * .5;
+		archTrim.position.set(-2.95, 7.8, 0);
+		gateTower.add(archTrim);
+		for (const wz of [
+			-3.4,
+			0,
+			3.4
+		]) {
+			const win = new Mesh(trackGeo(new BoxGeometry(.6, 2.2, 1.4)), darkRockMat);
+			win.position.set(-2.85, 14.2, wz);
+			gateTower.add(win);
+		}
+		for (let mz = -7.2; mz <= 7.2; mz += 1.8) {
+			const merlon = new Mesh(trackGeo(new CylinderGeometry(.65, .65, 1.5, 8)), fortStoneMat);
+			merlon.position.set(-2.4, 18.2, mz);
+			gateTower.add(merlon);
+		}
+		for (let vi = 0; vi < 6; vi++) {
+			const vine = new Mesh(trackGeo(new DodecahedronGeometry(1.1 + vi % 2 * .35, 0)), vineMat);
+			vine.position.set(-2.95, 10.5 - vi * 1.4, 7.5 + vi % 2 * .6);
+			gateTower.add(vine);
+		}
+		const leftDoorPiv = new Group();
+		leftDoorPiv.position.set(-.2, 0, -3.55);
+		const doorL = new Mesh(trackGeo(new BoxGeometry(.38, 7.4, 3.5)), darkWoodMat);
+		doorL.position.set(0, 3.7, 1.75);
+		doorL.castShadow = true;
+		leftDoorPiv.add(doorL);
+		gateTower.add(leftDoorPiv);
+		const rightDoorPiv = new Group();
+		rightDoorPiv.position.set(-.2, 0, 3.55);
+		const doorR = new Mesh(trackGeo(new BoxGeometry(.38, 7.4, 3.5)), darkWoodMat);
+		doorR.position.set(0, 3.7, -1.75);
+		doorR.castShadow = true;
+		rightDoorPiv.add(doorR);
+		gateTower.add(rightDoorPiv);
+		fg.add(gateTower);
+		physics.addBox("fort_gate_door", PALAMU_FORT_GATE_ZONE.x, PALAMU_FORT_GATE_ZONE.z, 1.6, 7.2, 7.4);
+		gates.push({
+			id: "palamu_fort_gate",
+			name: "Palamu Fort Main Gate",
+			hindiName: "पलामू किला मुख्य द्वार",
+			x: PALAMU_FORT_GATE_ZONE.x,
+			z: PALAMU_FORT_GATE_ZONE.z,
+			colliderId: "fort_gate_door",
+			pivotLeft: leftDoorPiv,
+			pivotRight: rightDoorPiv,
+			open: false,
+			angle: 0,
+			targetAngle: 0,
+			kind: "swing_double"
+		});
+		for (let pi = -2; pi <= 2; pi++) for (const rz of [-12, 12]) {
+			const pillar = new Mesh(trackGeo(new BoxGeometry(1.1, 6.2 - Math.abs(pi) * .4, 1.1)), fortStoneMat);
+			pillar.position.set(8 + pi * 5.2, 3, rz);
+			pillar.castShadow = true;
+			fg.add(pillar);
+			physics.addBox(`fort_pillar_${pi}_${rz}`, fx + 8 + pi * 5.2, fz + rz, 1.2, 1.2, 6);
+		}
+		const ruinBeam = new Mesh(trackGeo(new BoxGeometry(22, 1.1, 1.4)), fortStoneMat);
+		ruinBeam.position.set(8, 6.2, -12);
+		fg.add(ruinBeam);
+		const fortSignTex = createSignboardTexture("PALAMU FORT", "पलामू किला · चेरो वंश ऐतिहासिक धरोहर", "#451a03", "#fef3c7", "#d97706", maxAnisotropy);
+		disposables.push(fortSignTex);
+		const fortSign = new Mesh(trackGeo(new BoxGeometry(.24, 2.1, 5.4)), trackMat(new MeshStandardMaterial({
+			map: fortSignTex,
+			roughness: .5
+		})));
+		fortSign.position.set(-35.2, 3.1, 10.2);
+		fg.add(fortSign);
+		group.add(fg);
+		queueTree(fx - 20, fz - 18, 1.18, true, "fort_t1");
+		queueTree(fx + 20, fz + 18, 1.12, true, "fort_t2");
+		queueTree(fx - 40, fz - 16, 1.05, true, "fort_t3");
+		queueTree(fx - 40, fz + 18, 1.08, true, "fort_t4");
+	}
+	{
+		const geo = trackGeo(new PlaneGeometry(256, 225, 48, 44));
+		geo.rotateX(-Math.PI / 2);
+		const pos = geo.attributes.position;
+		const colors = new Float32Array(pos.count * 3);
+		const cx = 200;
+		const cz = 457.5;
+		const lowGreen = new Color(4943924);
+		const highGreen = new Color(6128187);
+		const rockTint = new Color(7033666);
+		const tmpC = new Color();
+		for (let i = 0; i < pos.count; i++) {
+			const wx = cx + pos.getX(i);
+			const wz = cz + pos.getZ(i);
+			const h = physics.groundHeightAt(wx, wz);
+			pos.setY(i, h);
+			const dhx = physics.groundHeightAt(wx + 2, wz) - h;
+			const dhz = physics.groundHeightAt(wx, wz + 2) - h;
+			const slope = Math.hypot(dhx, dhz) * .5;
+			tmpC.copy(lowGreen).lerp(highGreen, Math.min(1, h / 24));
+			if (slope > .25) tmpC.lerp(rockTint, Math.min(.85, (slope - .25) * 2.2));
+			colors[i * 3] = tmpC.r;
+			colors[i * 3 + 1] = tmpC.g;
+			colors[i * 3 + 2] = tmpC.b;
+		}
+		geo.setAttribute("color", new BufferAttribute(colors, 3));
+		geo.computeVertexNormals();
+		const terrainMesh = new Mesh(geo, trackMat(new MeshStandardMaterial({
+			map: textures.grassMap,
+			vertexColors: true,
+			roughness: .96
+		})));
+		terrainMesh.position.set(cx, -.02, cz);
+		terrainMesh.receiveShadow = true;
+		group.add(terrainMesh);
+	}
+	addHillRoad([
+		[150, 342],
+		[150, 365],
+		[190, 412],
+		[190, 470]
+	]);
+	addHillRoad([
+		[190, 470],
+		[156, 480],
+		[NETARHAT_WATERFALL_ZONE.x, NETARHAT_WATERFALL_ZONE.z]
+	], 7.5, true);
+	addHillRoad([[190, 470], [NETARHAT_VIEWPOINT_ZONE.x, NETARHAT_VIEWPOINT_ZONE.z]], 7.5);
+	addHillRoad([
+		[190, 470],
+		[228, 456],
+		[NETARHAT_TEMPLE_ZONE.x, NETARHAT_TEMPLE_ZONE.z + 18]
+	], 7.5);
+	{
+		const nx = NETARHAT_GATE_ZONE.x;
+		const nz = NETARHAT_GATE_ZONE.z;
+		const ny = physics.groundHeightAt(nx, nz);
+		const ng = new Group();
+		ng.position.set(nx, ny, nz);
+		const terracottaMat = trackMat(new MeshStandardMaterial({
+			color: 0xb95335,
+			roughness: .8
+		}));
+		const gateYellowMat = trackMat(new MeshStandardMaterial({
+			color: 0xdfb13b,
+			roughness: .72
+		}));
+		const gateCreamMat = trackMat(new MeshStandardMaterial({
+			color: 0xeed9b0,
+			roughness: .78
+		}));
+		for (const side of [-1, 1]) {
+			const tx = side * 8.2;
+			const base = new Mesh(trackGeo(new BoxGeometry(3.8, 1.4, 3.2)), terracottaMat);
+			base.position.set(tx, .7, 0);
+			base.castShadow = true;
+			ng.add(base);
+			for (const ox of [
+				-1.05,
+				0,
+				1.05
+			]) {
+				const col = new Mesh(trackGeo(new CylinderGeometry(.42, .48, 7.6, 10)), terracottaMat);
+				col.position.set(tx + ox, 5.2, 0);
+				col.castShadow = true;
+				ng.add(col);
+			}
+			const cap = new Mesh(trackGeo(new BoxGeometry(4, 2.5, 3.4)), terracottaMat);
+			cap.position.set(tx, 10.1, 0);
+			cap.castShadow = true;
+			ng.add(cap);
+			const capTrim = new Mesh(trackGeo(new BoxGeometry(4.3, .45, 3.7)), gateYellowMat);
+			capTrim.position.set(tx, 11.4, 0);
+			ng.add(capTrim);
+			const capPanel = new Mesh(trackGeo(new BoxGeometry(2.6, 1.4, 3.55)), gateCreamMat);
+			capPanel.position.set(tx, 10.1, 0);
+			ng.add(capPanel);
+			physics.addBox(`netarhat_gate_col_${side}`, nx + tx, nz, 4, 3.4, 12);
+		}
+		const friezeTex = makeCanvasTex(1024, 256, (ctx, cw, ch) => {
+			ctx.fillStyle = "#c46c43";
+			ctx.fillRect(0, 0, cw, ch);
+			ctx.strokeStyle = "#e5bd4b";
+			ctx.lineWidth = 14;
+			ctx.strokeRect(7, 7, cw - 14, ch - 14);
+			ctx.fillStyle = "#d38a57";
+			ctx.fillRect(28, 28, cw - 56, ch - 92);
+			ctx.beginPath();
+			ctx.arc(cw * .5, 92, 34, 0, Math.PI * 2);
+			ctx.fillStyle = "#fde68a";
+			ctx.fill();
+			for (const ex of [cw * .34, cw * .66]) {
+				ctx.fillStyle = "#7c2d12";
+				ctx.beginPath();
+				ctx.ellipse(ex, 102, 42, 24, 0, 0, Math.PI * 2);
+				ctx.fill();
+			}
+			ctx.fillStyle = "#fef3c7";
+			ctx.textAlign = "center";
+			ctx.textBaseline = "middle";
+			ctx.font = "bold 48px sans-serif";
+			ctx.fillText("नेतरहाट में आपका स्वागत है", cw * .5, ch - 46);
+		}, maxAnisotropy, disposables);
+		const lintel = new Mesh(trackGeo(new BoxGeometry(15.6, 3.2, 2.2)), trackMat(new MeshStandardMaterial({
+			map: friezeTex,
+			roughness: .72
+		})));
+		lintel.position.set(0, 9.7, 0);
+		lintel.castShadow = true;
+		ng.add(lintel);
+		for (const side of [-1, 1]) {
+			const haunch = new Mesh(trackGeo(new BoxGeometry(4.4, 1, 2)), terracottaMat);
+			haunch.position.set(side * 4.5, 7.6, 0);
+			haunch.rotation.z = side * .36;
+			ng.add(haunch);
+		}
+		const blueSignTex = createSignboardTexture("स्वागतम्", "ये वादियाँ आपका स्वागत करती हैं", "#1d4ed8", "#ffffff", "#facc15", maxAnisotropy);
+		disposables.push(blueSignTex);
+		const blueSign = new Mesh(trackGeo(new BoxGeometry(2.6, 2, .14)), trackMat(new MeshStandardMaterial({
+			map: blueSignTex,
+			roughness: .45
+		})));
+		blueSign.position.set(5.4, 2.8, -3.5);
+		ng.add(blueSign);
+		const bluePost = new Mesh(trackGeo(new CylinderGeometry(.08, .08, 3.2, 6)), darkMetalMat);
+		bluePost.position.set(5.4, 1.6, -3.5);
+		ng.add(bluePost);
+		group.add(ng);
+		buildBarrierGate("netarhat_forest_gate", "Netarhat Forest Gate", "नेतरहाट प्रवेश द्वार", nx, nz + 1.8, 12.2, 0);
+	}
+	for (let i = 0; i < 68; i++) {
+		const a = i * 2.39996;
+		const rad = 18 + Math.sqrt(i) * 8.2;
+		const tx = NETARHAT_ZONE.x + Math.cos(a) * rad;
+		const tz = NETARHAT_ZONE.z + Math.sin(a) * rad;
+		if (Math.abs(tx - 190) < 12 && tz < 476) continue;
+		if (Math.hypot(tx - NETARHAT_TEMPLE_ZONE.x, tz - NETARHAT_TEMPLE_ZONE.z) < 22) continue;
+		if (Math.hypot(tx - NETARHAT_WATERFALL_ZONE.x, tz - NETARHAT_WATERFALL_ZONE.z) < 20) continue;
+		if (Math.hypot(tx - NETARHAT_VIEWPOINT_ZONE.x, tz - NETARHAT_VIEWPOINT_ZONE.z) < 14) continue;
+		if (Math.hypot(tx - 208, tz - 454) < 15) continue;
+		queueTree(tx, tz, .9 + i % 4 * .16, rad < 42 && i % 2 === 0, `nh_tree_${i}`);
+	}
+	{
+		const rx = 208;
+		const rz = 452;
+		const ry = physics.groundHeightAt(rx, rz);
+		const rg = new Group();
+		rg.position.set(rx, ry, rz);
+		const lodgeMat = trackMat(new MeshStandardMaterial({
+			color: 0xdfb99b,
+			roughness: .86
+		}));
+		const lodge = new Mesh(trackGeo(new BoxGeometry(16, 8.8, 9)), lodgeMat);
+		lodge.position.set(0, 4.4, -8);
+		lodge.castShadow = true;
+		rg.add(lodge);
+		physics.addBox("netarhat_lodge", rx, 444, 16, 9, 9);
+		const tealCanopyMat = trackMat(new MeshStandardMaterial({
+			color: 959908,
+			roughness: .65,
+			side: 2
+		}));
+		const canopy = new Mesh(trackGeo(new PlaneGeometry(18, 10)), tealCanopyMat);
+		canopy.rotation.x = -Math.PI / 2;
+		canopy.position.set(0, .35, 3);
+		rg.add(canopy);
+		for (let ci = -1; ci <= 1; ci++) {
+			const cottage = new Mesh(trackGeo(new BoxGeometry(4.2, 3, 4)), trackMat(new MeshStandardMaterial({
+				color: 0xf1f5f9,
+				roughness: .82
+			})));
+			cottage.position.set(ci * 5.2, 1.5, 6.2);
+			cottage.castShadow = true;
+			rg.add(cottage);
+			const roof = new Mesh(trackGeo(new ConeGeometry(3.2, 1.8, 4)), terracottaMatOrRed());
+			roof.rotation.y = Math.PI * .25;
+			roof.position.set(ci * 5.2, 3.9, 6.2);
+			rg.add(roof);
+		}
+		group.add(rg);
+	}
+	function terracottaMatOrRed() {
+		return trackMat(new MeshStandardMaterial({
+			color: 0xb94d32,
+			roughness: .84
+		}));
+	}
+	{
+		const vx = NETARHAT_VIEWPOINT_ZONE.x;
+		const vz = NETARHAT_VIEWPOINT_ZONE.z;
+		const vy = physics.groundHeightAt(vx, vz);
+		const vg = new Group();
+		vg.position.set(vx, vy, vz);
+		const deck = new Mesh(trackGeo(new CylinderGeometry(8.5, 9.2, 1.2, 16)), concreteMat);
+		deck.position.y = .2;
+		deck.receiveShadow = true;
+		vg.add(deck);
+		for (let i = 0; i < 6; i++) {
+			const a = i / 6 * Math.PI * 2;
+			const p = new Mesh(trackGeo(new CylinderGeometry(.16, .18, 3.8, 8)), woodMat);
+			p.position.set(Math.cos(a) * 4.5, 2.5, Math.sin(a) * 4.5);
+			vg.add(p);
+		}
+		const gRoof = new Mesh(trackGeo(new ConeGeometry(5.8, 2.4, 6)), templeRedMat);
+		gRoof.position.y = 5.4;
+		gRoof.castShadow = true;
+		vg.add(gRoof);
+		const rail = new Mesh(trackGeo(new TorusGeometry(8.2, .12, 6, 24)), darkMetalMat);
+		rail.rotation.x = Math.PI / 2;
+		rail.position.y = 1.65;
+		vg.add(rail);
+		const vpSignTex = createSignboardTexture("SUNSET VIEWPOINT", "नेतरहाट सनसेट पॉइंट", "#78350f", "#fef08a", "#f59e0b", maxAnisotropy);
+		disposables.push(vpSignTex);
+		const vpSign = new Mesh(trackGeo(new BoxGeometry(3.8, 1.4, .18)), trackMat(new MeshStandardMaterial({
+			map: vpSignTex,
+			roughness: .45
+		})));
+		vpSign.position.set(0, 2.2, -7.8);
+		vg.add(vpSign);
+		group.add(vg);
+	}
+	{
+		const wx = NETARHAT_WATERFALL_ZONE.x;
+		const wz = NETARHAT_WATERFALL_ZONE.z;
+		const wy = physics.groundHeightAt(wx, wz);
+		const wg = new Group();
+		wg.position.set(wx, wy, wz);
+		const mainCliff = new Mesh(trackGeo(new BoxGeometry(32, 26, 12)), darkRockMat);
+		mainCliff.position.set(0, 12.5, -15);
+		mainCliff.castShadow = true;
+		wg.add(mainCliff);
+		physics.addBox("netarhat_wf_cliff", wx, wz - 15, 32, 12, 26);
+		for (let i = 0; i < 8; i++) {
+			const boulder = new Mesh(trackGeo(new DodecahedronGeometry(3.6 + i % 3 * 1.4, 0)), i % 2 === 0 ? rockMat : darkRockMat);
+			boulder.position.set(-14 + i * 4, 2 + i % 3 * 3.8, -8 + i % 2 * 3);
+			boulder.scale.set(1.2, .9, 1);
+			wg.add(boulder);
+		}
+		for (const [sx, sw, sh, sz] of [
+			[
+				0,
+				10.5,
+				24,
+				-8.5
+			],
+			[
+				-5.5,
+				4.2,
+				18,
+				-7.2
+			],
+			[
+				6,
+				4.8,
+				16,
+				-7
+			]
+		]) {
+			const wfTex = textures.waterMap.clone();
+			wfTex.needsUpdate = true;
+			wfTex.wrapS = RepeatWrapping;
+			wfTex.wrapT = RepeatWrapping;
+			wfTex.repeat.set(1.8, 3.2);
+			disposables.push(wfTex);
+			const wfMat = trackMat(new MeshStandardMaterial({
+				map: wfTex,
+				color: 0xe6f7ff,
+				emissive: 3900064,
+				emissiveIntensity: .35,
+				transparent: true,
+				opacity: .86,
+				roughness: .16,
+				side: 2
+			}));
+			waterfallSheets.push(wfMat);
+			const sheet = new Mesh(trackGeo(new PlaneGeometry(sw, sh)), wfMat);
+			sheet.position.set(sx, sh * .5, sz);
+			sheet.rotation.x = .24;
+			wg.add(sheet);
+		}
+		const pool = new Mesh(trackGeo(new CircleGeometry(15.5, 28)), trackMat(new MeshStandardMaterial({
+			color: 2849387,
+			roughness: .12,
+			metalness: .35,
+			transparent: true,
+			opacity: .88
+		})));
+		pool.rotation.x = -Math.PI / 2;
+		pool.position.set(0, .25, 2);
+		wg.add(pool);
+		const bridgeDeck = new Mesh(trackGeo(new BoxGeometry(26, .45, 2.8)), woodMat);
+		bridgeDeck.position.set(0, 2.6, 5.5);
+		bridgeDeck.castShadow = true;
+		wg.add(bridgeDeck);
+		for (const rz of [-1.2, 1.2]) {
+			const topRail = new Mesh(trackGeo(new BoxGeometry(26, .16, .16)), darkWoodMat);
+			topRail.position.set(0, 3.85, 5.5 + rz);
+			wg.add(topRail);
+			for (let bx = -12; bx <= 12; bx += 4) {
+				const post = new Mesh(trackGeo(new BoxGeometry(.18, 1.35, .18)), darkWoodMat);
+				post.position.set(bx, 3.25, 5.5 + rz);
+				wg.add(post);
+			}
+		}
+		for (const px of [
+			-6,
+			0,
+			6
+		]) {
+			const post = new Mesh(trackGeo(new CylinderGeometry(.11, .11, 1.7, 6)), darkMetalMat);
+			post.position.set(px, .85, 16.5);
+			wg.add(post);
+		}
+		const mistGroup = new Group();
+		const mistMat = trackMat(new MeshBasicMaterial({
+			color: 0xe6f4ff,
+			transparent: true,
+			opacity: .28,
+			depthWrite: false
+		}));
+		for (let m = 0; m < 10; m++) {
+			const puff = new Mesh(trackGeo(new SphereGeometry(2.2 + m % 3 * .8, 8, 8)), mistMat);
+			puff.position.set((m - 4.5) * 1.6, 1.2 + m % 4 * .9, -2.5 + m % 3 * 1.6);
+			mistGroup.add(puff);
+		}
+		wg.add(mistGroup);
+		mistGroups.push(mistGroup);
+		group.add(wg);
+	}
+	{
+		const tx = NETARHAT_TEMPLE_ZONE.x;
+		const tz = NETARHAT_TEMPLE_ZONE.z;
+		const ty = physics.groundHeightAt(tx, tz);
+		const tg = new Group();
+		tg.position.set(tx, ty, tz);
+		const plat = new Mesh(trackGeo(new BoxGeometry(28, 1.2, 26)), templeStoneMat);
+		plat.position.y = .2;
+		plat.receiveShadow = true;
+		tg.add(plat);
+		const sanctum = new Mesh(trackGeo(new BoxGeometry(10, 7.2, 10)), templeStoneMat);
+		sanctum.position.set(0, 4.4, -3);
+		sanctum.castShadow = true;
+		tg.add(sanctum);
+		physics.addBox("netarhat_temple_main", tx, tz - 3, 10.2, 10.2, 8);
+		for (let s = 0; s < 5; s++) {
+			const w = 9.4 - s * 1.55;
+			const tier = new Mesh(trackGeo(new BoxGeometry(w, 2, w)), s % 2 === 0 ? templeSaffronMat : templeStoneMat);
+			tier.position.set(0, 8.9 + s * 1.9, -3);
+			tier.castShadow = true;
+			tg.add(tier);
+		}
+		const kalash = new Mesh(trackGeo(new SphereGeometry(.9, 12, 12)), goldMat);
+		kalash.position.set(0, 18.6, -3);
+		tg.add(kalash);
+		const pole = new Mesh(trackGeo(new CylinderGeometry(.08, .08, 4.2, 6)), steelMat);
+		pole.position.set(0, 21, -3);
+		tg.add(pole);
+		const flag = new Mesh(trackGeo(new PlaneGeometry(2.6, 1.3)), trackMat(new MeshStandardMaterial({
+			color: 0xff6b00,
+			side: 2,
+			roughness: .5
+		})));
+		flag.position.set(1.3, 22.3, -3);
+		tg.add(flag);
+		templeFlags.push(flag);
+		const mandapaRoof = new Mesh(trackGeo(new BoxGeometry(12, 1.1, 9)), templeRedMat);
+		mandapaRoof.position.set(0, 6.2, 5.5);
+		tg.add(mandapaRoof);
+		for (const px of [
+			-4.8,
+			0,
+			4.8
+		]) for (const pz of [2.5, 8.5]) {
+			if (px === 0) continue;
+			const p = new Mesh(trackGeo(new CylinderGeometry(.45, .52, 5.4, 8)), templeStoneMat);
+			p.position.set(px, 3.2, pz);
+			tg.add(p);
+		}
+		const wallMat = templeStoneMat;
+		const addTW = (cx, cz, w, d, id) => {
+			const mesh = new Mesh(trackGeo(new BoxGeometry(w, 2.4, d)), wallMat);
+			mesh.position.set(cx, 1.8, cz);
+			mesh.castShadow = true;
+			tg.add(mesh);
+			physics.addBox(id, tx + cx, tz + cz, w, d, 2.8);
+		};
+		addTW(0, -13, 28, 1, "nt_wall_n");
+		addTW(-14, 0, 1, 27, "nt_wall_w");
+		addTW(14, 0, 1, 27, "nt_wall_e");
+		addTW(-8.5, 13, 11, 1, "nt_wall_sl");
+		addTW(8.5, 13, 11, 1, "nt_wall_sr");
+		const tDoorL = new Group();
+		tDoorL.position.set(-2.9, .8, 13);
+		const tLeafL = new Mesh(trackGeo(new BoxGeometry(2.8, 2.8, .28)), woodMat);
+		tLeafL.position.set(1.4, 1.4, 0);
+		tDoorL.add(tLeafL);
+		tg.add(tDoorL);
+		const tDoorR = new Group();
+		tDoorR.position.set(2.9, .8, 13);
+		const tLeafR = new Mesh(trackGeo(new BoxGeometry(2.8, 2.8, .28)), woodMat);
+		tLeafR.position.set(-1.4, 1.4, 0);
+		tDoorR.add(tLeafR);
+		tg.add(tDoorR);
+		physics.addBox("netarhat_temple_gate_col", tx, tz + 13, 5.8, 1, 3.2);
+		gates.push({
+			id: "netarhat_temple_gate",
+			name: "Hilltop Temple Gate",
+			hindiName: "पहाड़ी मंदिर प्रवेश द्वार",
+			x: tx,
+			z: tz + 13,
+			colliderId: "netarhat_temple_gate_col",
+			pivotLeft: tDoorL,
+			pivotRight: tDoorR,
+			open: false,
+			angle: 0,
+			targetAngle: 0,
+			kind: "swing_double"
+		});
+		const tSignTex = createSignboardTexture("HILLTOP TEMPLE", "नेतरहाट पहाड़ी मंदिर", "#7c2d12", "#fef08a", "#f59e0b", maxAnisotropy);
+		disposables.push(tSignTex);
+		const tSign = new Mesh(trackGeo(new BoxGeometry(5.6, 1.5, .2)), trackMat(new MeshStandardMaterial({
+			map: tSignTex,
+			roughness: .45
+		})));
+		tSign.position.set(0, 4.4, 13);
+		tg.add(tSign);
+		group.add(tg);
+	}
+	if (trunkMatrices.length > 0) {
+		const trunkInst = new InstancedMesh(trackGeo(new CylinderGeometry(.28, .48, 6.4, 7)), treeTrunkMat, trunkMatrices.length);
+		trunkInst.castShadow = true;
+		trunkInst.receiveShadow = true;
+		for (let i = 0; i < trunkMatrices.length; i++) trunkInst.setMatrixAt(i, trunkMatrices[i]);
+		trunkInst.instanceMatrix.needsUpdate = true;
+		trunkInst.computeBoundingSphere();
+		group.add(trunkInst);
+	}
+	if (crownMatrices.length > 0) {
+		const crownInst = new InstancedMesh(trackGeo(new PlaneGeometry(6.8, 5.8)), leafMat, crownMatrices.length);
+		crownInst.castShadow = true;
+		crownInst.receiveShadow = true;
+		for (let i = 0; i < crownMatrices.length; i++) crownInst.setMatrixAt(i, crownMatrices[i]);
+		crownInst.instanceMatrix.needsUpdate = true;
+		crownInst.computeBoundingSphere();
+		group.add(crownInst);
+	}
+	return {
+		group,
+		gates,
+		elephants,
+		waterfallSheets,
+		mistGroups,
+		templeFlags,
+		dispose: () => {
+			for (const d of disposables) d.dispose();
+		}
+	};
+}
+// src/game/world/JharkhandWorldBuilder.ts
+function buildJharkhandWorld(textures, physics, maxAnisotropy) {
+	const group = new Group();
+	const chunks = [];
+	const waterfallSheets = [];
+	const mistGroups = [];
+	const templeFlags = [];
+	const asphaltMaterials = [];
+	const waterMaterials = [];
+	const disposables = [];
+	const trackGeo = (g) => {
+		disposables.push(g);
+		return g;
+	};
+	const trackMat = (m) => {
+		disposables.push(m);
+		return m;
+	};
+	const makeChunk = (id, cx, cz, radius = 480) => {
+		const g = new Group();
+		group.add(g);
+		chunks.push({
+			id,
+			cx,
+			cz,
+			radius,
+			group: g
+		});
+		return g;
+	};
+	const roadMat = trackMat(new MeshStandardMaterial({
+		map: textures.asphaltMap,
+		roughnessMap: textures.asphaltRoughness,
+		roughness: .86,
+		metalness: .05,
+		polygonOffset: true,
+		polygonOffsetFactor: -1,
+		polygonOffsetUnits: -1
+	}));
+	asphaltMaterials.push(roadMat);
+	const dirtMat = trackMat(new MeshStandardMaterial({
+		color: 9136197,
+		roughness: .96
+	}));
+	const concreteMat = trackMat(new MeshStandardMaterial({
+		color: 0xbcb8ae,
+		roughness: .9
+	}));
+	const darkRockMat = trackMat(new MeshStandardMaterial({
+		color: 3878182,
+		roughness: .96
+	}));
+	const rockMat = trackMat(new MeshStandardMaterial({
+		color: 6441786,
+		roughness: .94
+	}));
+	const sandstoneMat = trackMat(new MeshStandardMaterial({
+		color: 0xc99c72,
+		roughness: .84
+	}));
+	const whiteShikharaMat = trackMat(new MeshStandardMaterial({
+		color: 0xf4f4f0,
+		roughness: .72
+	}));
+	const ochreMat = trackMat(new MeshStandardMaterial({
+		color: 0xe6be8a,
+		roughness: .8
+	}));
+	const goldMat = trackMat(new MeshStandardMaterial({
+		color: 0xfbbf24,
+		roughness: .28,
+		metalness: .82
+	}));
+	const redClothMat = trackMat(new MeshStandardMaterial({
+		color: 0xc81e1e,
+		roughness: .58,
+		side: 2
+	}));
+	const tealMat = trackMat(new MeshStandardMaterial({
+		color: 959908,
+		roughness: .62
+	}));
+	const woodMat = trackMat(new MeshStandardMaterial({
+		color: 6044706,
+		roughness: .9
+	}));
+	const darkMetalMat = trackMat(new MeshStandardMaterial({
+		color: 2500910,
+		roughness: .42,
+		metalness: .72
+	}));
+	const yellowLineMat = trackMat(new MeshStandardMaterial({
+		color: 0xf59e0b,
+		roughness: .75
+	}));
+	const whiteLineMat = trackMat(new MeshStandardMaterial({
+		color: 0xf1f5f9,
+		roughness: .75
+	}));
+	const makeWaterMat = (colorHex) => {
+		const tex = textures.waterMap.clone();
+		tex.needsUpdate = true;
+		tex.wrapS = RepeatWrapping;
+		tex.wrapT = RepeatWrapping;
+		tex.repeat.set(6, 6);
+		disposables.push(tex);
+		const m = trackMat(new MeshStandardMaterial({
+			map: tex,
+			color: colorHex,
+			roughness: .14,
+			metalness: .38,
+			transparent: true,
+			opacity: .88
+		}));
+		waterMaterials.push(m);
+		return m;
+	};
+	const addTerrainRoad = (target, pts, width = 14, opts) => {
+		const mat = opts?.dirt ? dirtMat : roadMat;
+		for (let i = 0; i < pts.length - 1; i++) {
+			const [x1, z1] = pts[i];
+			const [x2, z2] = pts[i + 1];
+			const dist = Math.hypot(x2 - x1, z2 - z1);
+			const segs = Math.max(2, Math.ceil(dist / 12));
+			for (let s = 0; s < segs; s++) {
+				const t0 = s / segs;
+				const t1 = (s + 1) / segs;
+				const ax = x1 + (x2 - x1) * t0;
+				const az = z1 + (z2 - z1) * t0;
+				const bx = x1 + (x2 - x1) * t1;
+				const bz = z1 + (z2 - z1) * t1;
+				const ay = physics.groundHeightAt(ax, az);
+				const by = physics.groundHeightAt(bx, bz);
+				const mx = (ax + bx) * .5;
+				const mz = (az + bz) * .5;
+				const my = (ay + by) * .5 + .16;
+				const dx = bx - ax;
+				const dz = bz - az;
+				const dy = by - ay;
+				const lenH = Math.hypot(dx, dz);
+				const len3 = Math.hypot(lenH, dy) + 1.2;
+				const yaw = Math.atan2(dx, dz);
+				const pitch = -Math.atan2(dy, lenH);
+				const slab = new Mesh(trackGeo(new BoxGeometry(width, .24, len3)), mat);
+				slab.position.set(mx, my - .1, mz);
+				slab.rotation.order = "YXZ";
+				slab.rotation.y = yaw;
+				slab.rotation.x = pitch;
+				slab.receiveShadow = true;
+				target.add(slab);
+				if (!opts?.dirt) {
+					const dash = new Mesh(trackGeo(new PlaneGeometry(.32, Math.min(5.2, len3 * .52))), yellowLineMat);
+					dash.position.set(mx, my + .045, mz);
+					dash.rotation.order = "YXZ";
+					dash.rotation.y = yaw;
+					dash.rotation.x = -Math.PI / 2 + pitch;
+					target.add(dash);
+				}
+				if (opts?.curbs || opts?.guardrails) for (const side of [-1, 1]) {
+					const curbMat = s % 2 === 0 ? whiteLineMat : darkMetalMat;
+					const ox = Math.cos(yaw) * side * (width * .5 + .35);
+					const oz = -Math.sin(yaw) * side * (width * .5 + .35);
+					const curb = new Mesh(trackGeo(new BoxGeometry(.55, opts?.guardrails ? .85 : .4, len3)), curbMat);
+					curb.position.set(mx + ox, my + (opts?.guardrails ? .32 : .12), mz + oz);
+					curb.rotation.order = "YXZ";
+					curb.rotation.y = yaw;
+					curb.rotation.x = pitch;
+					target.add(curb);
+				}
+			}
+		}
+	};
+	const addHighwayGantry = (target, x, z, title, sub, rotY = 0, bg = "#15803d", width = 16.5) => {
+		const y = physics.groundHeightAt(x, z);
+		const gg = new Group();
+		gg.position.set(x, y, z);
+		gg.rotation.y = rotY;
+		for (const sx of [-width * .5, width * .5]) {
+			const p = new Mesh(trackGeo(new CylinderGeometry(.28, .32, 7.6, 8)), darkMetalMat);
+			p.position.set(sx, 3.8, 0);
+			gg.add(p);
+		}
+		const beam = new Mesh(trackGeo(new BoxGeometry(width + .8, .4, .4)), darkMetalMat);
+		beam.position.set(0, 7.4, 0);
+		const tex = createSignboardTexture(title, sub, bg, "#fef3c7", "#f59e0b", maxAnisotropy);
+		disposables.push(tex);
+		const board = new Mesh(trackGeo(new BoxGeometry(Math.min(width - 2.2, 13.5), 2.5, .28)), trackMat(new MeshStandardMaterial({
+			map: tex,
+			roughness: .4
+		})));
+		board.position.set(0, 7.1, 0);
+		gg.add(beam, board);
+		target.add(gg);
+	};
+	const addElevationMesh = (target, cx, cz, sizeX, sizeZ, segX = 36, segZ = 36, highHex = 6062139, lowHex = 4549425) => {
+		const geo = trackGeo(new PlaneGeometry(sizeX, sizeZ, segX, segZ));
+		geo.rotateX(-Math.PI / 2);
+		const pos = geo.attributes.position;
+		const cols = new Float32Array(pos.count * 3);
+		const cLow = new Color(lowHex);
+		const cHigh = new Color(highHex);
+		const cRock = new Color(6507837);
+		const cTmp = new Color();
+		for (let i = 0; i < pos.count; i++) {
+			const wx = cx + pos.getX(i);
+			const wz = cz + pos.getZ(i);
+			const h = physics.groundHeightAt(wx, wz);
+			pos.setY(i, h);
+			const slope = Math.hypot(physics.groundHeightAt(wx + 3, wz) - h, physics.groundHeightAt(wx, wz + 3) - h) * .35;
+			cTmp.copy(cLow).lerp(cHigh, Math.min(1, h / 32));
+			if (slope > .22) cTmp.lerp(cRock, Math.min(.88, (slope - .22) * 2.1));
+			cols[i * 3] = cTmp.r;
+			cols[i * 3 + 1] = cTmp.g;
+			cols[i * 3 + 2] = cTmp.b;
+		}
+		geo.setAttribute("color", new BufferAttribute(cols, 3));
+		geo.computeVertexNormals();
+		const mesh = new Mesh(geo, trackMat(new MeshStandardMaterial({
+			map: textures.grassMap,
+			vertexColors: true,
+			roughness: .96
+		})));
+		mesh.position.set(cx, -.02, cz);
+		mesh.receiveShadow = true;
+		target.add(mesh);
+	};
+	const addRiverBridge = (target, x, z, length = 72, width = 16, rotY = 0, riverColor = 1990768) => {
+		const bg = new Group();
+		bg.position.set(x, 0, z);
+		bg.rotation.y = rotY;
+		const river = new Mesh(trackGeo(new PlaneGeometry(length * .9, 140)), makeWaterMat(riverColor));
+		river.rotation.x = -Math.PI / 2;
+		river.position.set(0, -.02, 0);
+		bg.add(river);
+		const deck = new Mesh(trackGeo(new BoxGeometry(length, 1, width)), roadMat);
+		deck.position.set(0, .35, 0);
+		deck.receiveShadow = true;
+		bg.add(deck);
+		for (const sz of [-width * .5 + .4, width * .5 - .4]) {
+			const rail = new Mesh(trackGeo(new BoxGeometry(length, 1.35, .55)), concreteMat);
+			rail.position.set(0, 1.25, sz);
+			rail.castShadow = true;
+			bg.add(rail);
+		}
+		target.add(bg);
+	};
+	const buildDramaticWaterfall = (target, wx, wz, cliffW, cliffH, streams, poolRadius, poolHex, title, sub, id) => {
+		const baseY = physics.groundHeightAt(wx, wz);
+		const wg = new Group();
+		wg.position.set(wx, baseY, wz);
+		const cliff = new Mesh(trackGeo(new BoxGeometry(cliffW, cliffH, 16)), darkRockMat);
+		cliff.position.set(0, cliffH * .48, -18);
+		cliff.castShadow = true;
+		wg.add(cliff);
+		physics.addBox(`wf_cliff_${id}`, wx, wz - 18, cliffW, 16, cliffH);
+		for (let b = 0; b < 10; b++) {
+			const boulder = new Mesh(trackGeo(new DodecahedronGeometry(4.2 + b % 3 * 1.8, 0)), b % 2 === 0 ? rockMat : darkRockMat);
+			boulder.position.set(-cliffW * .46 + b / 9 * cliffW * .92, 2.2 + b % 3 * 3.5, -8 + b % 2 * 4);
+			boulder.scale.set(1.25, .85, 1.05);
+			wg.add(boulder);
+		}
+		for (let s = 0; s < streams; s++) {
+			const sx = ((s + .5) / streams - .5) * cliffW * .72;
+			const sh = cliffH * (.86 + s % 2 * .1);
+			const sw = cliffW * .65 / streams;
+			const wfTex = textures.waterMap.clone();
+			wfTex.needsUpdate = true;
+			wfTex.wrapS = RepeatWrapping;
+			wfTex.wrapT = RepeatWrapping;
+			wfTex.repeat.set(1.4, 3.6);
+			disposables.push(wfTex);
+			const wfMat = trackMat(new MeshStandardMaterial({
+				map: wfTex,
+				color: 0xf0f9ff,
+				emissive: 3718648,
+				emissiveIntensity: .34,
+				transparent: true,
+				opacity: .88,
+				roughness: .14,
+				side: 2
+			}));
+			waterfallSheets.push(wfMat);
+			const sheet = new Mesh(trackGeo(new PlaneGeometry(sw, sh)), wfMat);
+			sheet.position.set(sx, sh * .48, -9.2 + s % 2 * 1.2);
+			sheet.rotation.x = .22;
+			wg.add(sheet);
+		}
+		const pool = new Mesh(trackGeo(new CircleGeometry(poolRadius, 32)), makeWaterMat(poolHex));
+		pool.rotation.x = -Math.PI / 2;
+		pool.position.set(0, .25, 3);
+		wg.add(pool);
+		const mg = new Group();
+		const mistMat = trackMat(new MeshBasicMaterial({
+			color: 0xebf8ff,
+			transparent: true,
+			opacity: .28,
+			depthWrite: false
+		}));
+		for (let m = 0; m < 12; m++) {
+			const puff = new Mesh(trackGeo(new SphereGeometry(2.4 + m % 3 * 1.1, 8, 8)), mistMat);
+			puff.position.set((m - 5.5) * (cliffW * .065), 1.4 + m % 4 * 1.1, -3 + m % 3 * 2.2);
+			mg.add(puff);
+		}
+		wg.add(mg);
+		mistGroups.push(mg);
+		const deck = new Mesh(trackGeo(new BoxGeometry(16, .5, 6)), woodMat);
+		deck.position.set(0, 1.2, poolRadius + 4);
+		wg.add(deck);
+		const sTex = createSignboardTexture(title, sub, "#0c4a6e", "#e0f2fe", "#38bdf8", maxAnisotropy);
+		disposables.push(sTex);
+		const sign = new Mesh(trackGeo(new BoxGeometry(6.8, 1.8, .22)), trackMat(new MeshStandardMaterial({
+			map: sTex,
+			roughness: .45
+		})));
+		sign.position.set(0, 3.6, poolRadius + 6.5);
+		wg.add(sign);
+		target.add(wg);
+	};
+	const salTrunks = [];
+	const salCrowns = [];
+	const palashCrowns = [];
+	const banyanCrowns = [];
+	const bambooMatrices = [];
+	const logMatrices = [];
+	const _d = new Object3D();
+	const queueDiverseTree = (x, z, scale = 1, seed = 0) => {
+		const y = physics.groundHeightAt(x, z);
+		const kind = seed % 10;
+		if (kind === 8) {
+			for (let b = 0; b < 3; b++) {
+				_d.position.set(x + Math.cos(b * 2.1) * .6, y + 4.4 * scale, z + Math.sin(b * 2.1) * .6);
+				_d.rotation.set(.06 * (b - 1), b * 1.4, .05);
+				_d.scale.set(.45 * scale, 1.4 * scale, .45 * scale);
+				_d.updateMatrix();
+				bambooMatrices.push(_d.matrix.clone());
+			}
+			return;
+		}
+		if (kind === 9) {
+			_d.position.set(x, y + .3, z);
+			_d.rotation.set(0, seed * .9, Math.PI * .5);
+			_d.scale.set(.75 * scale, .9 * scale, .75 * scale);
+			_d.updateMatrix();
+			logMatrices.push(_d.matrix.clone());
+			return;
+		}
+		_d.position.set(x, y + 3.4 * scale, z);
+		_d.rotation.set(0, seed * 1.3, 0);
+		_d.scale.set(scale * (kind === 7 ? 1.35 : .95), scale * (kind === 7 ? .9 : 1.1), scale * (kind === 7 ? 1.35 : .95));
+		_d.updateMatrix();
+		salTrunks.push(_d.matrix.clone());
+		const crownTarget = kind === 6 ? palashCrowns : kind === 7 ? banyanCrowns : salCrowns;
+		for (let t = 0; t < 2; t++) {
+			_d.position.set(x, y + (6.2 + t * 1.9) * scale, z);
+			_d.rotation.set(t * .14, t * 1.1 + seed * .4, (t - .5) * .12);
+			const cs = (kind === 7 ? 1.45 : 1.12 - t * .16) * scale;
+			_d.scale.set(cs, cs * .85, cs);
+			_d.updateMatrix();
+			crownTarget.push(_d.matrix.clone());
+		}
+	};
+	const hwGroup = new Group();
+	group.add(hwGroup);
+	addTerrainRoad(hwGroup, [
+		[560, 0],
+		[740, 0],
+		[920, 60],
+		[1060, 120]
+	], 16, { guardrails: false });
+	addRiverBridge(hwGroup, 700, 0, 68, 16, 0, 1598584);
+	addHighwayGantry(hwGroup, 740, 0, "NH-39 · RAMGARH / RANCHI", "राँची · पतरातू · हजारीबाग मार्ग", Math.PI * .5, "#15803d", 17.5);
+	addTerrainRoad(hwGroup, [
+		[190, 470],
+		[-12, 560],
+		[-86, 650],
+		[-140, 740]
+	], 10, { dirt: true });
+	addTerrainRoad(hwGroup, [
+		[740, 0],
+		[880, -240],
+		[920, -480],
+		[1080, -560],
+		[1420, -480],
+		[1840, -640],
+		[2080, -760],
+		[2260, -520],
+		[2420, -340]
+	], 15);
+	addTerrainRoad(hwGroup, [[560, -165], [920, -480]], 11);
+	addRiverBridge(hwGroup, 1250, -520, 74, 15, .25, 1728114);
+	addHighwayGantry(hwGroup, 900, -360, "HAZARIBAGH · NH-33", "हजारीबाग झील एवं पहाड़ी मार्ग", .16, "#0f766e", 16.5);
+	addHighwayGantry(hwGroup, 1950, -695, "DEOGHAR · BABA DHAM", "बाबा बैद्यनाथ धाम · देवघर", -.45, "#b91c1c", 17.5);
+	addTerrainRoad(hwGroup, [
+		[950, 405],
+		[1060, 520],
+		[1060, 620],
+		[1140, 620],
+		[1280, 620],
+		[1350, 480],
+		[1460, 480]
+	], 14);
+	addTerrainRoad(hwGroup, [[1280, 620], [1420, 680]], 11);
+	addTerrainRoad(hwGroup, [
+		[1280, 620],
+		[1280, 780],
+		[1280, 920],
+		[1410, 960],
+		[1480, 980],
+		[1640, 1080],
+		[1740, 1180],
+		[1840, 1160],
+		[1880, 1020]
+	], 14);
+	addTerrainRoad(hwGroup, [
+		[950, 405],
+		[940, 620],
+		[1060, 620]
+	], 12);
+	addRiverBridge(hwGroup, 1340, 940, 64, 14, -.25, 1860981);
+	addHighwayGantry(hwGroup, 1640, 1080, "JAMSHEDPUR · NH-33", "टाटा नगर · जुबली पार्क · डिम्ना झील", -.58, "#1e3a8a", 17.5);
+	{
+		const c = makeChunk("lodh", LODH_FALLS_ZONE.x, LODH_FALLS_ZONE.z, 540);
+		addElevationMesh(c, LODH_FALLS_ZONE.x, LODH_FALLS_ZONE.z, 220, 220, 26, 26);
+		buildDramaticWaterfall(c, LODH_FALLS_ZONE.x, LODH_FALLS_ZONE.z, 38, 42, 4, 22, 1993573, "LODH FALLS", "लोध जलप्रपात · लातेहार", "lodh");
+		for (let i = 0; i < 40; i++) {
+			const a = i * 2.3999;
+			const r = 34 + Math.sqrt(i) * 12;
+			queueDiverseTree(LODH_FALLS_ZONE.x + Math.cos(a) * r, LODH_FALLS_ZONE.z + Math.sin(a) * r, .95 + i % 4 * .14, i + 10);
+		}
+	}
+	{
+		const c = makeChunk("ramgarh", 990, 200, 620);
+		addElevationMesh(c, PATRATU_VALLEY_ZONE.x, PATRATU_VALLEY_ZONE.z, 340, 320, 36, 36, 5209912, 3892013);
+		addTerrainRoad(c, [
+			[740, 0],
+			[840, 150],
+			[915, 205],
+			[870, 260],
+			[940, 260],
+			[990, 325],
+			[950, 405]
+		], 11.5, {
+			curbs: true,
+			guardrails: true
+		});
+		addTerrainRoad(c, [[1060, 120], [940, 260]], 11, { curbs: true });
+		const lake = new Mesh(trackGeo(new CircleGeometry(78, 36)), makeWaterMat(0xf5f78));
+		lake.rotation.x = -Math.PI / 2;
+		lake.position.set(PATRATU_DAM_ZONE.x + 18, .25, PATRATU_DAM_ZONE.z - 22);
+		c.add(lake);
+		const damWall = new Mesh(trackGeo(new BoxGeometry(108, 12, 12)), concreteMat);
+		damWall.position.set(PATRATU_DAM_ZONE.x, 5.8, PATRATU_DAM_ZONE.z + 32);
+		damWall.castShadow = true;
+		c.add(damWall);
+		physics.addBox("patratu_dam_wall", PATRATU_DAM_ZONE.x, PATRATU_DAM_ZONE.z + 32, 108, 12, 12);
+		const damSignTex = createSignboardTexture("PATRATU DAM & VALLEY", "पतरातू डैम एवं घाटी · रामगढ़", "#0c4a6e", "#fef08a", "#38bdf8", maxAnisotropy);
+		disposables.push(damSignTex);
+		const damSign = new Mesh(trackGeo(new BoxGeometry(9.2, 2.2, .25)), trackMat(new MeshStandardMaterial({
+			map: damSignTex,
+			roughness: .4
+		})));
+		damSign.position.set(PATRATU_DAM_ZONE.x, 14, PATRATU_DAM_ZONE.z + 32);
+		c.add(damSign);
+		for (let i = 0; i < 65; i++) {
+			const a = i * 2.3999;
+			const r = 46 + Math.sqrt(i) * 14;
+			const tx = PATRATU_VALLEY_ZONE.x + Math.cos(a) * r;
+			const tz = PATRATU_VALLEY_ZONE.z + Math.sin(a) * r;
+			if (Math.hypot(tx - PATRATU_DAM_ZONE.x - 18, tz - PATRATU_DAM_ZONE.z + 22) < 82) continue;
+			queueDiverseTree(tx, tz, .9 + i % 5 * .14, i + 40);
+		}
+	}
+	{
+		const c = makeChunk("ranchi", 1200, 680, 740);
+		addElevationMesh(c, 1080, 620, 680, 640, 38, 36, 6061118, 4547376);
+		{
+			const jx = JAGANNATH_TEMPLE_ZONE.x;
+			const jz = JAGANNATH_TEMPLE_ZONE.z;
+			const jy = physics.groundHeightAt(jx, jz);
+			const jg = new Group();
+			jg.position.set(jx, jy, jz);
+			const plat = new Mesh(trackGeo(new BoxGeometry(36, 2.2, 34)), ochreMat);
+			plat.position.y = 1;
+			jg.add(plat);
+			for (const bx of [-18, 18]) for (const bz of [-17, 17]) {
+				const bast = new Mesh(trackGeo(new CylinderGeometry(4.2, 4.6, 5.2, 12)), ochreMat);
+				bast.position.set(bx, 2.6, bz);
+				jg.add(bast);
+			}
+			for (let t = 0; t < 8; t++) {
+				const w = 13 - t * 1.15;
+				const tier = new Mesh(trackGeo(new BoxGeometry(w, 2.8, w)), ochreMat);
+				tier.position.set(0, 3.6 + t * 2.55, -2);
+				tier.castShadow = true;
+				jg.add(tier);
+			}
+			const amalaka = new Mesh(trackGeo(new TorusGeometry(2.6, .85, 8, 18)), ochreMat);
+			amalaka.rotation.x = Math.PI / 2;
+			amalaka.position.set(0, 24.5, -2);
+			jg.add(amalaka);
+			const kalash = new Mesh(trackGeo(new SphereGeometry(1.1, 10, 10)), goldMat);
+			kalash.position.set(0, 26.2, -2);
+			jg.add(kalash);
+			const flag = new Mesh(trackGeo(new PlaneGeometry(3.8, 1.8)), redClothMat);
+			flag.position.set(2, 28.5, -2);
+			jg.add(flag);
+			templeFlags.push(flag);
+			for (const sx of [-9, 9]) {
+				const mini = new Mesh(trackGeo(new ConeGeometry(3.6, 8.5, 4)), whiteShikharaMat);
+				mini.rotation.y = Math.PI * .25;
+				mini.position.set(sx, 7.6, 8);
+				jg.add(mini);
+			}
+			c.add(jg);
+			physics.addBox("ranchi_jagannath", jx, jz - 2, 14, 14, 24);
+		}
+		{
+			const dx = DEORI_MANDIR_ZONE.x;
+			const dz = DEORI_MANDIR_ZONE.z;
+			const dy = physics.groundHeightAt(dx, dz);
+			const dg = new Group();
+			dg.position.set(dx, dy, dz);
+			const coralMat = trackMat(new MeshStandardMaterial({
+				color: 0xef5350,
+				roughness: .65
+			}));
+			const baseFrieze = new Mesh(trackGeo(new CylinderGeometry(11.5, 12.2, 6.2, 16)), tealMat);
+			baseFrieze.position.y = 3.1;
+			baseFrieze.castShadow = true;
+			dg.add(baseFrieze);
+			for (let t = 0; t < 7; t++) {
+				const r = 10.6 - t * 1.15;
+				const ring = new Mesh(trackGeo(new CylinderGeometry(r * .9, r, 1.9, 16)), t % 3 === 0 ? coralMat : t % 3 === 1 ? goldMat : tealMat);
+				ring.position.y = 7.2 + t * 1.85;
+				ring.castShadow = true;
+				dg.add(ring);
+			}
+			const crown = new Mesh(trackGeo(new TorusGeometry(3.8, 1.1, 8, 18)), tealMat);
+			crown.rotation.x = Math.PI / 2;
+			crown.position.y = 20.4;
+			dg.add(crown);
+			const kal = new Mesh(trackGeo(new SphereGeometry(1.4, 10, 10)), goldMat);
+			kal.position.y = 22.8;
+			dg.add(kal);
+			for (const a of [
+				0,
+				1,
+				2,
+				3
+			]) {
+				const ang = a * Math.PI / 2 + Math.PI / 4;
+				const lion = new Mesh(trackGeo(new BoxGeometry(2, 2.2, 1.4)), goldMat);
+				lion.position.set(Math.cos(ang) * 7.8, 17.8, Math.sin(ang) * 7.8);
+				dg.add(lion);
+			}
+			const dSignTex = createSignboardTexture("DEORI MANDIR", "देवड़ी मंदिर, तमाड़ · राँची", "#881337", "#fef08a", "#f59e0b", maxAnisotropy);
+			disposables.push(dSignTex);
+			const dSign = new Mesh(trackGeo(new BoxGeometry(7.2, 1.8, .24)), trackMat(new MeshStandardMaterial({
+				map: dSignTex,
+				roughness: .4
+			})));
+			dSign.position.set(0, 3.4, 13.5);
+			dg.add(dSign);
+			c.add(dg);
+			physics.addBox("deori_mandir_main", dx, dz, 20, 20, 22);
+		}
+		{
+			const rx = ROCK_GARDEN_ZONE.x;
+			const rz = ROCK_GARDEN_ZONE.z;
+			const ry = physics.groundHeightAt(rx, rz);
+			const rg = new Group();
+			rg.position.set(rx, ry, rz);
+			for (let i = 0; i < 8; i++) {
+				const a = i / 8 * Math.PI * 2;
+				const rock = new Mesh(trackGeo(new DodecahedronGeometry(3.4 + i % 3, 0)), rockMat);
+				rock.position.set(Math.cos(a) * 14, 2.4 + i % 2 * 1.6, Math.sin(a) * 14);
+				rg.add(rock);
+			}
+			const arch = new Mesh(trackGeo(new TorusGeometry(6.5, 1.1, 8, 16, Math.PI)), sandstoneMat);
+			arch.position.set(0, .5, 0);
+			rg.add(arch);
+			c.add(rg);
+		}
+		{
+			const nx = NAKSHATRA_VAN_ZONE.x;
+			const nz = NAKSHATRA_VAN_ZONE.z;
+			const ny = physics.groundHeightAt(nx, nz);
+			const ng = new Group();
+			ng.position.set(nx, ny, nz);
+			const lawn = new Mesh(trackGeo(new CircleGeometry(24, 32)), trackMat(new MeshStandardMaterial({
+				color: 3902010,
+				roughness: .92
+			})));
+			lawn.rotation.x = -Math.PI / 2;
+			lawn.position.y = .08;
+			ng.add(lawn);
+			const basin = new Mesh(trackGeo(new CylinderGeometry(8.5, 9.2, 1.2, 24)), makeWaterMat(165063));
+			basin.position.y = .6;
+			ng.add(basin);
+			const spire = new Mesh(trackGeo(new ConeGeometry(1.4, 5.2, 8)), whiteShikharaMat);
+			spire.position.y = 3.2;
+			ng.add(spire);
+			const starRing = new Mesh(trackGeo(new TorusGeometry(8.8, .35, 8, 28)), goldMat);
+			starRing.rotation.x = Math.PI / 2;
+			starRing.position.y = 1.25;
+			ng.add(starRing);
+			c.add(ng);
+		}
+		buildDramaticWaterfall(c, HUNDRU_FALLS_ZONE.x, HUNDRU_FALLS_ZONE.z, 44, 38, 4, 24, 1732469, "HUNDRU FALLS", "हुंडरू जलप्रपात · राँची", "hundru");
+		buildDramaticWaterfall(c, JONHA_FALLS_ZONE.x, JONHA_FALLS_ZONE.z, 34, 26, 3, 19, 2128493, "JONHA FALLS", "जोन्हा जलप्रपात · राँची", "jonha");
+		buildDramaticWaterfall(c, DASSAM_FALLS_ZONE.x, DASSAM_FALLS_ZONE.z, 48, 30, 5, 22, 1600624, "DASSAM FALLS", "दशम जलप्रपात · राँची", "dassam");
+		for (let i = 0; i < 85; i++) {
+			const a = i * 2.3999;
+			const r = 55 + Math.sqrt(i) * 26;
+			queueDiverseTree(1220 + Math.cos(a) * r, 680 + Math.sin(a) * r, .92 + i % 5 * .14, i + 120);
+		}
+	}
+	{
+		const c = makeChunk("hazaribagh", 990, -520, 580);
+		addElevationMesh(c, HAZARIBAGH_HILL_ZONE.x, HAZARIBAGH_HILL_ZONE.z, 300, 280, 28, 28);
+		const hzLake = new Mesh(trackGeo(new CircleGeometry(66, 32)), makeWaterMat(1207938));
+		hzLake.rotation.x = -Math.PI / 2;
+		hzLake.position.set(HAZARIBAGH_LAKE_ZONE.x, .2, HAZARIBAGH_LAKE_ZONE.z);
+		c.add(hzLake);
+		const pier = new Mesh(trackGeo(new BoxGeometry(24, .7, 5.5)), concreteMat);
+		pier.position.set(HAZARIBAGH_LAKE_ZONE.x, .9, HAZARIBAGH_LAKE_ZONE.z + 58);
+		c.add(pier);
+		for (let i = 0; i < 55; i++) {
+			const a = i * 2.3999;
+			const r = 34 + Math.sqrt(i) * 16;
+			const tx = HAZARIBAGH_HILL_ZONE.x + Math.cos(a) * r;
+			const tz = HAZARIBAGH_HILL_ZONE.z + Math.sin(a) * r;
+			if (Math.hypot(tx - HAZARIBAGH_LAKE_ZONE.x, tz - HAZARIBAGH_LAKE_ZONE.z) < 70) continue;
+			queueDiverseTree(tx, tz, .95 + i % 4 * .15, i + 220);
+		}
+	}
+	{
+		const c = makeChunk("giridih", PARASNATH_HILL_ZONE.x, PARASNATH_HILL_ZONE.z, 660);
+		addElevationMesh(c, PARASNATH_HILL_ZONE.x, PARASNATH_HILL_ZONE.z, 430, 420, 42, 42, 5208117, 3890729);
+		const px = PARASNATH_HILL_ZONE.x;
+		const pz = PARASNATH_HILL_ZONE.z;
+		const py = physics.groundHeightAt(px, pz);
+		const pg = new Group();
+		pg.position.set(px, py, pz);
+		const plinth = new Mesh(trackGeo(new BoxGeometry(36, 3, 28)), sandstoneMat);
+		plinth.position.y = 1;
+		pg.add(plinth);
+		for (const [sx, sz, sh, sr] of [
+			[
+				0,
+				-4,
+				18,
+				5.2
+			],
+			[
+				-9,
+				-4,
+				13,
+				3.8
+			],
+			[
+				9,
+				-4,
+				13,
+				3.8
+			],
+			[
+				0,
+				6,
+				11,
+				3.4
+			]
+		]) {
+			const sp = new Mesh(trackGeo(new ConeGeometry(sr, sh, 8)), whiteShikharaMat);
+			sp.position.set(sx, sh * .5 + 2.5, sz);
+			sp.castShadow = true;
+			pg.add(sp);
+			const kal = new Mesh(trackGeo(new SphereGeometry(.65, 8, 8)), goldMat);
+			kal.position.set(sx, sh + 3, sz);
+			pg.add(kal);
+		}
+		const flag = new Mesh(trackGeo(new PlaneGeometry(3.4, 1.5)), redClothMat);
+		flag.position.set(1.7, 23, -4);
+		pg.add(flag);
+		templeFlags.push(flag);
+		c.add(pg);
+		physics.addBox("parasnath_temple", px, pz, 28, 22, 18);
+		for (let i = 0; i < 65; i++) {
+			const a = i * 2.3999;
+			const r = 42 + Math.sqrt(i) * 18;
+			queueDiverseTree(px + Math.cos(a) * r, pz + Math.sin(a) * r, .92 + i % 4 * .14, i + 320);
+		}
+	}
+	{
+		const c = makeChunk("deoghar", BAIDYANATH_DHAM_ZONE.x, BAIDYANATH_DHAM_ZONE.z, 620);
+		const bx = BAIDYANATH_DHAM_ZONE.x;
+		const bz = BAIDYANATH_DHAM_ZONE.z;
+		const bg = new Group();
+		bg.position.set(bx, 0, bz);
+		const court = new Mesh(trackGeo(new BoxGeometry(72, .4, 66)), concreteMat);
+		court.position.y = .2;
+		bg.add(court);
+		const buildWhiteShikhara = (lx, lz, height, baseR) => {
+			const sg = new Group();
+			sg.position.set(lx, .4, lz);
+			const levels = 9;
+			for (let i = 0; i < levels; i++) {
+				const r = baseR * (1 - i * .088);
+				const hStep = height / levels;
+				const ring = new Mesh(trackGeo(new CylinderGeometry(r * .88, r, hStep, 12)), whiteShikharaMat);
+				ring.position.y = i * hStep + hStep * .5;
+				ring.castShadow = true;
+				sg.add(ring);
+			}
+			const kal = new Mesh(trackGeo(new SphereGeometry(baseR * .2, 10, 10)), goldMat);
+			kal.position.y = height + baseR * .16;
+			sg.add(kal);
+			bg.add(sg);
+		};
+		buildWhiteShikhara(0, 0, 26, 7.6);
+		buildWhiteShikhara(-18, -10, 19, 5.4);
+		buildWhiteShikhara(19, -8, 17, 4.9);
+		buildWhiteShikhara(14, 14, 14, 4.2);
+		for (const [p1, p2] of [
+			[[
+				0,
+				25,
+				0
+			], [
+				-18,
+				18.5,
+				-10
+			]],
+			[[
+				0,
+				25,
+				0
+			], [
+				19,
+				16.5,
+				-8
+			]],
+			[[
+				0,
+				24.5,
+				0
+			], [
+				14,
+				13.5,
+				14
+			]]
+		]) {
+			const ribbon = new Mesh(trackGeo(new TubeGeometry(new QuadraticBezierCurve3(new Vector3(...p1), new Vector3((p1[0] + p2[0]) * .5, Math.min(p1[1], p2[1]) - 3.6, (p1[2] + p2[2]) * .5), new Vector3(...p2)), 12, .28, 6, false)), redClothMat);
+			bg.add(ribbon);
+		}
+		const dhamTex = createSignboardTexture("BABA BAIDYANATH DHAM", "बाबा बैद्यनाथ धाम · देवघर", "#b91c1c", "#fef08a", "#f59e0b", maxAnisotropy);
+		disposables.push(dhamTex);
+		const dhamSign = new Mesh(trackGeo(new BoxGeometry(10.5, 2.5, .3)), trackMat(new MeshStandardMaterial({
+			map: dhamTex,
+			roughness: .4
+		})));
+		dhamSign.position.set(0, 7.6, 33);
+		bg.add(dhamSign);
+		for (const mx of [
+			-24,
+			-14,
+			14,
+			24
+		]) {
+			const stall = new Mesh(trackGeo(new BoxGeometry(6.5, 4.2, 5.2)), ochreMat);
+			stall.position.set(mx, 2.1, 38);
+			bg.add(stall);
+			physics.addBox(`deoghar_stall_${mx}`, bx + mx, bz + 38, 6.5, 5.2, 4.4);
+		}
+		c.add(bg);
+		physics.addBox("baidyanath_main", bx, bz, 15, 15, 24);
+	}
+	{
+		const c = makeChunk("dumka", MASSANJORE_DAM_ZONE.x, MASSANJORE_DAM_ZONE.z, 620);
+		addElevationMesh(c, 2420, -340, 380, 320, 28, 28);
+		const mx = MASSANJORE_DAM_ZONE.x;
+		const mz = MASSANJORE_DAM_ZONE.z;
+		const res = new Mesh(trackGeo(new CircleGeometry(86, 36)), makeWaterMat(809845));
+		res.rotation.x = -Math.PI / 2;
+		res.position.set(mx - 20, .25, mz - 32);
+		c.add(res);
+		const wall = new Mesh(trackGeo(new BoxGeometry(128, 18, 14)), concreteMat);
+		wall.position.set(mx, 8.8, mz + 24);
+		wall.castShadow = true;
+		c.add(wall);
+		physics.addBox("massanjore_wall", mx, mz + 24, 128, 14, 18);
+		const mTex = createSignboardTexture("MASSANJORE DAM", "मसानजोर डैम · दुमका", "#0f766e", "#fef08a", "#38bdf8", maxAnisotropy);
+		disposables.push(mTex);
+		const mSign = new Mesh(trackGeo(new BoxGeometry(10, 2.4, .3)), trackMat(new MeshStandardMaterial({
+			map: mTex,
+			roughness: .4
+		})));
+		mSign.position.set(mx, 20.5, mz + 24);
+		c.add(mSign);
+	}
+	{
+		const c = makeChunk("jamshedpur", 1820, 1120, 620);
+		addElevationMesh(c, 1980, 940, 310, 290, 26, 26);
+		const jx = JUBILEE_PARK_ZONE.x;
+		const jz = JUBILEE_PARK_ZONE.z;
+		const lawn = new Mesh(trackGeo(new CircleGeometry(46, 28)), trackMat(new MeshStandardMaterial({
+			color: 3046706,
+			roughness: .94
+		})));
+		lawn.rotation.x = -Math.PI / 2;
+		lawn.position.set(jx, .08, jz);
+		c.add(lawn);
+		const fountain = new Mesh(trackGeo(new CylinderGeometry(11, 12, 1.4, 24)), makeWaterMat(165063));
+		fountain.position.set(jx, .7, jz);
+		c.add(fountain);
+		const jPav = new Mesh(trackGeo(new CylinderGeometry(2.6, 3.2, 6.2, 8)), whiteShikharaMat);
+		jPav.position.set(jx, 3.5, jz);
+		c.add(jPav);
+		addHighwayGantry(c, TATA_ZOO_ZONE.x, TATA_ZOO_ZONE.z + 24, "TATA STEEL ZOO", "टाटा स्टील चिड़ियाघर · जमशेदपुर", 0, "#14532d", 15.5);
+		const dLake = new Mesh(trackGeo(new CircleGeometry(72, 34)), makeWaterMat(876922));
+		dLake.rotation.x = -Math.PI / 2;
+		dLake.position.set(DIMNA_LAKE_ZONE.x, .22, DIMNA_LAKE_ZONE.z);
+		c.add(dLake);
+		for (let i = 0; i < 56; i++) {
+			const a = i * 2.3999;
+			const r = 34 + Math.sqrt(i) * 18;
+			const tx = 1820 + Math.cos(a) * r;
+			const tz = 1120 + Math.sin(a) * r;
+			if (Math.hypot(tx - DIMNA_LAKE_ZONE.x, tz - DIMNA_LAKE_ZONE.z) < 76) continue;
+			queueDiverseTree(tx, tz, .92 + i % 5 * .14, i + 450);
+		}
+	}
+	const trunkMat = trackMat(new MeshStandardMaterial({
+		map: textures.barkMap,
+		color: 7032634,
+		roughness: .95
+	}));
+	const leafSalMat = trackMat(new MeshStandardMaterial({
+		map: textures.leafClusterMap,
+		alphaTest: .44,
+		side: 2,
+		roughness: .88
+	}));
+	const leafPalashMat = trackMat(new MeshStandardMaterial({
+		map: textures.leafClusterMap,
+		color: 0xff7043,
+		alphaTest: .44,
+		side: 2,
+		roughness: .85
+	}));
+	const leafBanyanMat = trackMat(new MeshStandardMaterial({
+		map: textures.leafClusterMap,
+		color: 3042096,
+		alphaTest: .44,
+		side: 2,
+		roughness: .9
+	}));
+	const bambooMat = trackMat(new MeshStandardMaterial({
+		color: 7052866,
+		roughness: .72
+	}));
+	const flushInst = (geo, mat, mats, shadow = false) => {
+		if (mats.length === 0) return;
+		const inst = new InstancedMesh(trackGeo(geo), mat, mats.length);
+		inst.castShadow = shadow;
+		inst.receiveShadow = true;
+		for (let i = 0; i < mats.length; i++) inst.setMatrixAt(i, mats[i]);
+		inst.instanceMatrix.needsUpdate = true;
+		inst.computeBoundingSphere();
+		group.add(inst);
+	};
+	flushInst(new CylinderGeometry(.28, .48, 6.8, 7), trunkMat, salTrunks, true);
+	flushInst(new PlaneGeometry(7.2, 6), leafSalMat, salCrowns, true);
+	flushInst(new PlaneGeometry(6.8, 5.6), leafPalashMat, palashCrowns, false);
+	flushInst(new PlaneGeometry(8.8, 6.2), leafBanyanMat, banyanCrowns, true);
+	flushInst(new CylinderGeometry(.16, .24, 8.8, 6), bambooMat, bambooMatrices, false);
+	flushInst(new CylinderGeometry(.32, .36, 4.6, 6), trunkMat, logMatrices, false);
+	return {
+		group,
+		chunks,
+		waterfallSheets,
+		mistGroups,
+		templeFlags,
+		asphaltMaterials,
+		waterMaterials,
+		dispose: () => {
+			for (const d of disposables) d.dispose();
+		}
+	};
+}
 // src/game/city/StoreCatalog.ts
 var STORE_CATALOG = [
 	{
@@ -56404,6 +59612,126 @@ addNode("kunda_turn", 340, 82);
 addNode("kunda_pin", 340, 165);
 connect("hw_forest_mid", "kunda_turn");
 connect("kunda_turn", "kunda_pin");
+addNode("garhwa_bridge", -222, 0);
+addNode("garhwa_center", -295, 0);
+addNode("garhwa_n", -295, -45);
+addNode("garhwa_s", -295, 45);
+connect("bridge_west", "garhwa_bridge");
+connect("garhwa_bridge", "garhwa_center");
+connect("garhwa_center", "garhwa_n");
+connect("garhwa_center", "garhwa_s");
+addNode("betla_gate", 0, 232);
+addNode("betla_center", 0, 300);
+addNode("betla_east", 65, 310);
+addNode("fort_gate", 118, 310);
+addNode("fort_courtyard", 150, 310);
+addNode("latehar_hw", 295, 0);
+addNode("latehar_center", 295, 195);
+addNode("ranchi_pin", 445, 215);
+connect("south_mid", "betla_gate");
+connect("betla_gate", "betla_center");
+connect("betla_center", "betla_east");
+connect("betla_east", "fort_gate");
+connect("fort_gate", "fort_courtyard");
+connect("hw_palamu_exit", "latehar_hw");
+connect("latehar_hw", "hw_forest_mid");
+connect("latehar_hw", "latehar_center");
+connect("latehar_center", "fort_courtyard");
+connect("latehar_center", "ranchi_pin");
+addNode("netarhat_approach", 150, 365);
+addNode("netarhat_gate", 190, 412);
+addNode("netarhat_center", 190, 470);
+addNode("netarhat_wf", 132, 488);
+addNode("netarhat_view", 232, 492);
+addNode("netarhat_temple", 262, 442);
+connect("fort_courtyard", "netarhat_approach");
+connect("netarhat_approach", "netarhat_gate");
+connect("netarhat_gate", "netarhat_center");
+connect("netarhat_center", "netarhat_wf");
+connect("netarhat_center", "netarhat_view");
+connect("netarhat_center", "netarhat_temple");
+connect("netarhat_view", "netarhat_temple");
+addNode("lodh_turn", -12, 560);
+addNode("lodh_mid", -86, 650);
+addNode("lodh_view", -140, 740);
+connect("netarhat_center", "lodh_turn");
+connect("betla_center", "lodh_turn");
+connect("lodh_turn", "lodh_mid");
+connect("lodh_mid", "lodh_view");
+addNode("nh_ramgarh_jct", 740, 0);
+addNode("patratu_dam_n", 920, 60);
+addNode("patratu_dam_node", 1060, 120);
+addNode("patratu_hp1", 840, 150);
+addNode("patratu_hp2", 915, 205);
+addNode("patratu_hp3", 870, 260);
+addNode("patratu_hp4", 940, 260);
+addNode("patratu_hp5", 990, 325);
+addNode("patratu_exit", 950, 405);
+connect("ch_e_0", "nh_ramgarh_jct");
+connect("ranchi_pin", "nh_ramgarh_jct");
+connect("nh_ramgarh_jct", "patratu_dam_n");
+connect("patratu_dam_n", "patratu_dam_node");
+connect("nh_ramgarh_jct", "patratu_hp1");
+connect("patratu_hp1", "patratu_hp2");
+connect("patratu_hp2", "patratu_hp3");
+connect("patratu_hp3", "patratu_hp4");
+connect("patratu_hp4", "patratu_hp5");
+connect("patratu_hp5", "patratu_exit");
+connect("patratu_dam_node", "patratu_hp4");
+addNode("ranchi_rock", 1060, 520);
+addNode("ranchi_hub", 1060, 620);
+addNode("ranchi_jagannath", 940, 620);
+addNode("ranchi_nakshatra", 1140, 620);
+addNode("ranchi_east", 1280, 620);
+addNode("hundru_jct", 1350, 480);
+addNode("hundru_view", 1460, 480);
+addNode("jonha_view", 1420, 680);
+addNode("dassam_jct", 1280, 780);
+addNode("dassam_view", 1280, 920);
+addNode("deori_jct", 1410, 960);
+addNode("deori_view", 1480, 980);
+connect("patratu_exit", "ranchi_rock");
+connect("patratu_exit", "ranchi_jagannath");
+connect("ranchi_rock", "ranchi_hub");
+connect("ranchi_jagannath", "ranchi_hub");
+connect("ranchi_hub", "ranchi_nakshatra");
+connect("ranchi_nakshatra", "ranchi_east");
+connect("ranchi_east", "hundru_jct");
+connect("hundru_jct", "hundru_view");
+connect("ranchi_east", "jonha_view");
+connect("ranchi_east", "dassam_jct");
+connect("dassam_jct", "dassam_view");
+connect("dassam_view", "deori_jct");
+connect("deori_jct", "deori_view");
+addNode("hz_jct", 880, -240);
+addNode("hz_lake", 920, -480);
+addNode("hz_hill", 1080, -560);
+connect("nh_ramgarh_jct", "hz_jct");
+connect("patratu_dam_node", "hz_jct");
+connect("itkhori_gate", "hz_lake");
+connect("hz_jct", "hz_lake");
+connect("hz_lake", "hz_hill");
+addNode("parasnath_base", 1420, -480);
+addNode("parasnath_top", 1580, -480);
+connect("hz_hill", "parasnath_base");
+connect("parasnath_base", "parasnath_top");
+addNode("deoghar_hw", 1840, -640);
+addNode("baidyanath_dham", 2080, -760);
+connect("parasnath_base", "deoghar_hw");
+connect("deoghar_hw", "baidyanath_dham");
+addNode("dumka_jct", 2260, -520);
+addNode("massanjore_dam", 2420, -340);
+connect("baidyanath_dham", "dumka_jct");
+connect("dumka_jct", "massanjore_dam");
+addNode("jsr_hw_mid", 1640, 1080);
+addNode("jsr_jubilee", 1740, 1180);
+addNode("jsr_zoo", 1840, 1160);
+addNode("jsr_dimna", 1880, 1020);
+connect("deori_view", "jsr_hw_mid");
+connect("jsr_hw_mid", "jsr_jubilee");
+connect("jsr_jubilee", "jsr_zoo");
+connect("jsr_zoo", "jsr_dimna");
+connect("jsr_hw_mid", "jsr_dimna");
 var ROAD_GRAPH_NODES = Object.values(NODES);
 function findNearestRoadNode(x, z) {
 	let best = ROAD_GRAPH_NODES[0];
@@ -60051,6 +63379,7 @@ var GameEngine = class {
 	constructor(container) {
 		this.audio = new AudioManager();
 		this.physics = new PhysicsWorld();
+		this.chunkViewDist = 1400;
 		this.cameraCtrl = new CameraController();
 		this.playerX = 4;
 		this.playerY = 0;
@@ -60351,7 +63680,7 @@ var GameEngine = class {
 		const pmrem = new PMREMGenerator(this.renderer);
 		this.scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
 		pmrem.dispose();
-		this.camera = new PerspectiveCamera(60, w / h, .15, 880);
+		this.camera = new PerspectiveCamera(60, w / h, .15, 2400);
 		this.hemiLight = new HemisphereLight(0xbde0fe, 7035970, .85);
 		this.scene.add(this.hemiLight);
 		this.sunLight = new DirectionalLight(0xfff1d6, 1.85);
@@ -60376,6 +63705,10 @@ var GameEngine = class {
 		this.scene.add(this.city.group);
 		this.chatra = buildChatraDistrict(this.textures, this.physics, maxAniso);
 		this.scene.add(this.chatra.group);
+		this.palamuWorld = buildPalamuNetarhatWorld(this.textures, this.physics, maxAniso);
+		this.scene.add(this.palamuWorld.group);
+		this.jharkhandWorld = buildJharkhandWorld(this.textures, this.physics, maxAniso);
+		this.scene.add(this.jharkhandWorld.group);
 		const store = useGameStore.getState();
 		this.lastKnownLevel = store.level;
 		this.player = createArticulatedHuman({
@@ -61557,8 +64890,9 @@ var GameEngine = class {
 			muted: s.muted
 		});
 		if (s.graphics === "LOW") {
-			this.rainGeo.setDrawRange(0, Math.floor(this.totalRainCount * .45));
-			this.fog.density = .0058;
+			this.rainGeo.setDrawRange(0, Math.floor(this.totalRainCount * .4));
+			this.fog.density = .0048;
+			this.chunkViewDist = 850;
 			this.city.lodSmallProps.forEach((p) => {
 				p.visible = false;
 			});
@@ -61568,8 +64902,9 @@ var GameEngine = class {
 				this.sunLight.castShadow = false;
 			}
 		} else if (s.graphics === "MEDIUM") {
-			this.rainGeo.setDrawRange(0, Math.floor(this.totalRainCount * .75));
-			this.fog.density = .004;
+			this.rainGeo.setDrawRange(0, Math.floor(this.totalRainCount * .72));
+			this.fog.density = .0026;
+			this.chunkViewDist = 1350;
 			this.city.lodSmallProps.forEach((p) => {
 				p.visible = true;
 			});
@@ -61578,9 +64913,10 @@ var GameEngine = class {
 				this.renderer.shadowMap.enabled = true;
 				this.sunLight.castShadow = true;
 			}
-		} else {
+		} else if (s.graphics === "ULTRA") {
 			this.rainGeo.setDrawRange(0, this.totalRainCount);
-			this.fog.density = .003;
+			this.fog.density = .0011;
+			this.chunkViewDist = 2800;
 			this.city.lodSmallProps.forEach((p) => {
 				p.visible = true;
 			});
@@ -61589,15 +64925,31 @@ var GameEngine = class {
 				this.renderer.shadowMap.enabled = true;
 				this.sunLight.castShadow = true;
 			}
+		} else {
+			this.rainGeo.setDrawRange(0, this.totalRainCount);
+			this.fog.density = .0017;
+			this.chunkViewDist = 1900;
+			this.city.lodSmallProps.forEach((p) => {
+				p.visible = true;
+			});
+			if (!this.isSoftwareGl) {
+				this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+				this.renderer.shadowMap.enabled = true;
+				this.sunLight.castShadow = true;
+			}
 		}
 		this.applyWeatherMaterials(useGameStore.getState().weather);
 	}
 	applyWeatherMaterials(weather) {
-		const wet = weather === "rain";
+		const wet = weather === "rain" || weather === "heavy_rain";
 		this.rainPoints.visible = wet;
-		for (const mat of this.city.asphaltMaterials) {
-			mat.roughness = wet ? .22 : .86;
-			mat.metalness = wet ? .35 : .04;
+		if (weather === "fog") this.fog.density = Math.max(this.fog.density, .0075);
+		else if (weather === "mist") this.fog.density = Math.max(this.fog.density, .0046);
+		else if (weather === "heavy_rain") this.fog.density = Math.max(this.fog.density, .0052);
+		const allAsphalt = [...this.city.asphaltMaterials, ...this.jharkhandWorld.asphaltMaterials];
+		for (const mat of allAsphalt) {
+			mat.roughness = wet ? weather === "heavy_rain" ? .16 : .24 : .86;
+			mat.metalness = wet ? .36 : .04;
 			mat.envMapIntensity = wet ? 1.5 : .8;
 		}
 	}
@@ -61807,11 +65159,32 @@ var GameEngine = class {
 			gameActions.openStore?.(prompt.id);
 			return;
 		}
+		if (prompt.kind === "gate" && prompt.id) {
+			const gate = this.palamuWorld.gates.find((g) => g.id === prompt.id);
+			if (gate) {
+				gate.open = !gate.open;
+				gate.targetAngle = gate.open ? 1 : 0;
+				this.physics.setColliderEnabled(gate.colliderId, !gate.open);
+				this.audio.playDoor(!gate.open);
+				store.pushNotification(gate.open ? `${gate.name} opened` : `${gate.name} closed`, "success");
+			}
+			return;
+		}
 		if (prompt.kind === "temple") {
 			this.audio.playTempleBell();
 			store.addXp(120);
-			store.unlockAchievement("temple_visit", "Pilgrim of Chatra");
+			store.unlockAchievement("temple_visit", "Pilgrim of Jharkhand");
 			store.pushNotification("Sacred Temple Bell rung! (+120 XP)", "success");
+			return;
+		}
+		if (prompt.kind === "viewpoint") {
+			store.addXp(100);
+			store.pushNotification("Panoramic Netarhat Sunset View! Open Drone Camera for aerial view (+100 XP).", "success");
+			return;
+		}
+		if (prompt.kind === "wildlife") {
+			store.addXp(120);
+			store.pushNotification("Asiatic Elephant spotted safely in Betla National Park! (+120 XP)", "success");
 			return;
 		}
 		if (prompt.kind === "waterfall") {
@@ -61985,8 +65358,8 @@ var GameEngine = class {
 		const isNight = dayFactor < .35;
 		const isSunset = dayFactor > .12 && dayFactor < .85;
 		const sunAngle = (hour - 6) / 12 * Math.PI;
-		const isRain = store.weather === "rain";
-		const isCloudy = store.weather === "cloudy" || isRain;
+		const isRain = store.weather === "rain" || store.weather === "heavy_rain";
+		const isCloudy = store.weather === "cloudy" || store.weather === "fog" || store.weather === "mist" || isRain;
 		const elev = Math.max(.22, Math.sin(sunAngle));
 		this.sunLight.position.set(focusX + Math.cos(sunAngle) * 85, MathUtils.lerp(72, elev * 95, dayFactor), focusZ + MathUtils.lerp(-40, 38, dayFactor));
 		this.sunLight.target.position.set(focusX, 0, focusZ);
@@ -62063,6 +65436,86 @@ var GameEngine = class {
 			});
 		});
 		this.chatra.templeFlag.rotation.y = Math.sin(this.elapsed * 3.2) * .2;
+		for (const mat of this.palamuWorld.waterfallSheets) if (mat.map) mat.map.offset.y = this.elapsed * .72 % 1;
+		this.palamuWorld.mistGroups.forEach((mg, gi) => {
+			mg.children.forEach((puff, pi) => {
+				puff.position.y = .9 + (this.elapsed * 1.3 + pi * .45 + gi) % 4.5;
+			});
+		});
+		for (const flag of this.palamuWorld.templeFlags) flag.rotation.y = Math.sin(this.elapsed * 3.4) * .24;
+		for (const gate of this.palamuWorld.gates) {
+			gate.angle = MathUtils.damp(gate.angle, gate.targetAngle, 4.5, dt);
+			if (gate.kind === "barrier") gate.pivotLeft.rotation.z = gate.angle * (Math.PI * .46);
+			else {
+				gate.pivotLeft.rotation.y = -gate.angle * (Math.PI * .56);
+				if (gate.pivotRight) gate.pivotRight.rotation.y = gate.angle * (Math.PI * .56);
+			}
+		}
+		for (const el of this.palamuWorld.elephants) {
+			const earSway = Math.sin(this.elapsed * 1.9 + el.walkPhase) * .16;
+			if (el.ears[0]) el.ears[0].rotation.y = -earSway;
+			if (el.ears[1]) el.ears[1].rotation.y = earSway;
+			el.tail.rotation.z = Math.sin(this.elapsed * 2.6 + el.walkPhase) * .22;
+			el.trunkSegments.forEach((seg, si) => {
+				seg.rotation.x = .18 + Math.sin(this.elapsed * 1.4 + si * .5 + el.walkPhase) * .12;
+			});
+			if (el.idleTimer > 0) {
+				el.idleTimer -= dt;
+				el.legs.forEach((lg) => {
+					lg.rotation.x = MathUtils.damp(lg.rotation.x, 0, 5, dt);
+				});
+			} else {
+				const dx = el.targetX - el.x;
+				const dz = el.targetZ - el.z;
+				if (Math.hypot(dx, dz) < 1.8) {
+					el.idleTimer = 2 + Math.random() * 3.5;
+					const a = Math.random() * Math.PI * 2;
+					const r = 3 + Math.random() * el.patrolRadius;
+					el.targetX = el.homeX + Math.cos(a) * r;
+					el.targetZ = el.homeZ + Math.sin(a) * r;
+				} else {
+					let deltaYaw = Math.atan2(dx, dz) - el.yaw;
+					while (deltaYaw > Math.PI) deltaYaw -= Math.PI * 2;
+					while (deltaYaw < -Math.PI) deltaYaw += Math.PI * 2;
+					el.yaw += Math.max(-dt * 1.1, Math.min(dt * 1.1, deltaYaw));
+					const nx = el.x + Math.sin(el.yaw) * el.speed * dt;
+					const nz = el.z + Math.cos(el.yaw) * el.speed * dt;
+					this.physics.setColliderEnabled(el.colliderId, false);
+					const resolved = this.physics.resolveCircle(nx, nz, 2.2);
+					this.physics.setColliderEnabled(el.colliderId, true);
+					el.x = resolved.x;
+					el.z = resolved.z;
+					if (resolved.hit) {
+						const a = Math.random() * Math.PI * 2;
+						const r = 4 + Math.random() * el.patrolRadius;
+						el.targetX = el.homeX + Math.cos(a) * r;
+						el.targetZ = el.homeZ + Math.sin(a) * r;
+					}
+					el.walkPhase += dt * 3.4;
+					const stride = Math.sin(el.walkPhase) * .24;
+					if (el.legs[0]) el.legs[0].rotation.x = stride;
+					if (el.legs[1]) el.legs[1].rotation.x = -stride;
+					if (el.legs[2]) el.legs[2].rotation.x = -stride;
+					if (el.legs[3]) el.legs[3].rotation.x = stride;
+				}
+			}
+			const groundY = this.physics.groundHeightAt(el.x, el.z);
+			el.group.position.set(el.x, groundY, el.z);
+			el.group.rotation.y = el.yaw;
+			this.physics.updateBox(el.colliderId, el.x, el.z, 2.8, 3.6, 4);
+		}
+		for (const mat of this.jharkhandWorld.waterfallSheets) if (mat.map) mat.map.offset.y = this.elapsed * .76 % 1;
+		for (const mat of this.jharkhandWorld.waterMaterials) if (mat.map) mat.map.offset.y = this.elapsed * .05 % 1;
+		this.jharkhandWorld.mistGroups.forEach((mg, gi) => {
+			mg.children.forEach((puff, pi) => {
+				puff.position.y = 1.1 + (this.elapsed * 1.45 + pi * .4 + gi) % 5.2;
+			});
+		});
+		for (const flag of this.jharkhandWorld.templeFlags) flag.rotation.y = Math.sin(this.elapsed * 3.2) * .25;
+		for (const ch of this.jharkhandWorld.chunks) {
+			const dist = Math.hypot(focusX - ch.cx, focusZ - ch.cz);
+			ch.group.visible = dist < this.chunkViewDist + ch.radius;
+		}
 		let maxWfProx = 0;
 		for (const wf of WATERFALL_ZONES) {
 			const d = Math.hypot(focusX - wf.x, focusZ - wf.z);
@@ -62340,6 +65793,15 @@ var GameEngine = class {
 			});
 			return;
 		}
+		for (const gate of this.palamuWorld.gates) if (Math.hypot(px - gate.x, pz - gate.z) < 12.5) {
+			store.setInteractPrompt({
+				kind: "gate",
+				label: gate.open ? `Close ${gate.name}` : `Open ${gate.name}`,
+				sublabel: gate.hindiName,
+				id: gate.id
+			});
+			return;
+		}
 		if (this.activeVehicle) {
 			if (Math.hypot(px - PETROL_PUMP_ZONE.x, pz - PETROL_PUMP_ZONE.z) < PETROL_PUMP_ZONE.radius && this.activeVehicle.fuel < this.activeVehicle.maxFuel - 2) {
 				store.setInteractPrompt({
@@ -62416,6 +65878,30 @@ var GameEngine = class {
 				kind: "temple",
 				label: "Maa Kauleshwari Temple",
 				sublabel: "Ring Hilltop Bell"
+			});
+			return;
+		}
+		if (Math.hypot(px - NETARHAT_TEMPLE_ZONE.x, pz - NETARHAT_TEMPLE_ZONE.z) < 20) {
+			store.setInteractPrompt({
+				kind: "temple",
+				label: "Netarhat Hilltop Temple",
+				sublabel: "Ring Temple Bell"
+			});
+			return;
+		}
+		if (Math.hypot(px - NETARHAT_VIEWPOINT_ZONE.x, pz - NETARHAT_VIEWPOINT_ZONE.z) < 16) {
+			store.setInteractPrompt({
+				kind: "viewpoint",
+				label: "Netarhat Sunset Viewpoint",
+				sublabel: "Scenic Overlook · Drone View"
+			});
+			return;
+		}
+		for (const el of this.palamuWorld.elephants) if (Math.hypot(px - el.x, pz - el.z) < 11) {
+			store.setInteractPrompt({
+				kind: "wildlife",
+				label: "Observe Asiatic Elephant",
+				sublabel: "Betla National Park"
 			});
 			return;
 		}
@@ -62498,6 +65984,8 @@ var GameEngine = class {
 		this.rainMat.dispose();
 		this.city.dispose();
 		this.chatra.dispose();
+		this.palamuWorld.dispose();
+		this.jharkhandWorld.dispose();
 		if (this.taxiRig) this.taxiRig.dispose();
 		this.textures.dispose();
 		this.audio.dispose();
@@ -63982,6 +67470,46 @@ function MiniMap() {
 						ctx.moveTo(c1.sx, c1.sy);
 						ctx.lineTo(c2.sx, c2.sy);
 					}
+					const br1 = toScreen(-216, 0);
+					const br2 = toScreen(-148, 0);
+					ctx.moveTo(br1.sx, br1.sy);
+					ctx.lineTo(br2.sx, br2.sy);
+					const gr1 = toScreen(-345, 0);
+					ctx.moveTo(gr1.sx, gr1.sy);
+					ctx.lineTo(br1.sx, br1.sy);
+					const grN = toScreen(-295, -70);
+					const grS = toScreen(-295, 70);
+					ctx.moveTo(grN.sx, grN.sy);
+					ctx.lineTo(grS.sx, grS.sy);
+					const bt1 = toScreen(0, 162);
+					const bt2 = toScreen(0, 302);
+					ctx.moveTo(bt1.sx, bt1.sy);
+					ctx.lineTo(bt2.sx, bt2.sy);
+					const pf1 = toScreen(150, 310);
+					ctx.lineTo(pf1.sx, pf1.sy);
+					const lt1 = toScreen(295, 0);
+					const lt2 = toScreen(295, 195);
+					ctx.moveTo(lt1.sx, lt1.sy);
+					ctx.lineTo(lt2.sx, lt2.sy);
+					ctx.lineTo(pf1.sx, pf1.sy);
+					const rc1 = toScreen(445, 215);
+					ctx.moveTo(lt2.sx, lt2.sy);
+					ctx.lineTo(rc1.sx, rc1.sy);
+					const nh1 = toScreen(150, 342);
+					const nh2 = toScreen(190, 412);
+					const nh3 = toScreen(190, 470);
+					ctx.moveTo(nh1.sx, nh1.sy);
+					ctx.lineTo(nh2.sx, nh2.sy);
+					ctx.lineTo(nh3.sx, nh3.sy);
+					const nhWf = toScreen(132, 488);
+					const nhVp = toScreen(232, 492);
+					const nhTp = toScreen(262, 442);
+					ctx.moveTo(nh3.sx, nh3.sy);
+					ctx.lineTo(nhWf.sx, nhWf.sy);
+					ctx.moveTo(nh3.sx, nh3.sy);
+					ctx.lineTo(nhVp.sx, nhVp.sy);
+					ctx.moveTo(nh3.sx, nh3.sy);
+					ctx.lineTo(nhTp.sx, nhTp.sy);
 					ctx.stroke();
 					const pts = liveTelemetry.gpsWaypoints;
 					if (pts.length >= 2) {
@@ -63999,9 +67527,9 @@ function MiniMap() {
 					for (const lm of LANDMARKS) {
 						const p = toScreen(lm.x, lm.z);
 						if (p.sx < -4 || p.sx > w + 4 || p.sy < -4 || p.sy > h + 4) continue;
-						ctx.fillStyle = lm.category === "dto" ? "#f59e0b" : lm.category === "temple" ? "#fb923c" : lm.category === "waterfall" ? "#38bdf8" : lm.category === "expansion" ? "#a78bfa" : lm.id === "petrol_pump" ? "#ef4444" : lm.id === "police" ? "#60a5fa" : "#9ca3af";
+						ctx.fillStyle = lm.category === "dto" ? "#f59e0b" : lm.category === "temple" ? "#fb923c" : lm.category === "waterfall" ? "#38bdf8" : lm.category === "fort" ? "#d97706" : lm.category === "wildlife" ? "#4ade80" : lm.category === "gateway" ? "#10b981" : lm.category === "viewpoint" ? "#facc15" : lm.category === "expansion" ? "#a78bfa" : lm.id === "petrol_pump" ? "#ef4444" : lm.id === "police" ? "#60a5fa" : "#9ca3af";
 						ctx.beginPath();
-						ctx.arc(p.sx, p.sy, lm.category === "dto" || lm.category === "temple" || lm.category === "waterfall" ? 2.8 : 2.1, 0, Math.PI * 2);
+						ctx.arc(p.sx, p.sy, lm.category === "dto" || lm.category === "temple" || lm.category === "waterfall" || lm.category === "fort" || lm.category === "wildlife" ? 2.9 : 2.1, 0, Math.PI * 2);
 						ctx.fill();
 					}
 					for (const ent of liveTelemetry.entities) {
@@ -64070,18 +67598,56 @@ function FullMapModal() {
 	const [selected, setSelected] = import_react$1.useState(null);
 	const [regionView, setRegionView] = import_react$1.useState("all");
 	if (overlay !== "map") return null;
-	const minX = regionView === "chatra" ? 280 : -200;
-	const maxX = regionView === "palamu" ? 215 : 755;
-	const minZ = -230;
+	const [minX, maxX, minZ, maxZ] = {
+		all: [
+			-410,
+			2600,
+			-900,
+			1340
+		],
+		palamu: [
+			-380,
+			420,
+			-240,
+			840
+		],
+		ranchi: [
+			720,
+			1620,
+			20,
+			1080
+		],
+		east: [
+			1380,
+			2580,
+			-880,
+			-140
+		],
+		north: [
+			260,
+			1280,
+			-680,
+			240
+		],
+		jamshedpur: [
+			1420,
+			2120,
+			860,
+			1320
+		]
+	}[regionView];
 	const spanX = maxX - minX;
-	const spanZ = 455;
+	const spanZ = maxZ - minZ;
 	const numPctX = (val) => (val - minX) / spanX * 100;
 	const numPctZ = (val) => (val - minZ) / spanZ * 100;
 	const pctX = (val) => `${numPctX(val)}%`;
 	const pctZ = (val) => `${numPctZ(val)}%`;
 	const visibleLandmarks = LANDMARKS.filter((lm) => {
-		if (regionView === "palamu") return (lm.district ?? "palamu") === "palamu";
-		if (regionView === "chatra") return lm.district === "chatra";
+		if (regionView === "palamu") return (lm.district ?? "palamu") === "palamu" || lm.district === "latehar";
+		if (regionView === "ranchi") return lm.district === "ranchi" || lm.district === "ramgarh";
+		if (regionView === "east") return lm.district === "giridih" || lm.district === "deoghar" || lm.district === "dumka";
+		if (regionView === "north") return lm.district === "chatra" || lm.district === "hazaribagh";
+		if (regionView === "jamshedpur") return lm.district === "jamshedpur" || lm.id === "deori_mandir";
 		return true;
 	});
 	const roadColor = "#64748b";
@@ -64094,22 +67660,25 @@ function FullMapModal() {
 					className: "flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-white/10",
 					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
 						className: "font-display text-xl font-bold tracking-wide text-white",
-						children: "Palamu & Chatra · Interactive Highway Map"
-					}), /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+						children: "Jharkhand Open World · 8-Region Map"
+					}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 						className: "text-xs text-slate-300",
-						children: ["Tap any landmark to route with GPS or fast travel · Mission: ", activeMissionTitle]
+						children: "Palamu · Latehar · Chatra · Hazaribagh · Ramgarh · Ranchi · Giridih · Deoghar · Dumka · Jamshedpur"
 					})] }), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-						className: "flex items-center gap-1.5",
+						className: "flex flex-wrap items-center gap-1",
 						children: [
 							[
-								"all",
-								"palamu",
-								"chatra"
-							].map((mode) => /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								["all", "All JH"],
+								["palamu", "Palamu/Latehar"],
+								["north", "Chatra/Hzb"],
+								["ranchi", "Ramgarh/Ranchi"],
+								["east", "Giridih/Deoghar/Dumka"],
+								["jamshedpur", "Jamshedpur"]
+							].map(([mode, label]) => /* @__PURE__ */ import_jsx_runtime.jsx("button", {
 								type: "button",
 								onClick: () => setRegionView(mode),
-								className: `rounded-md px-2.5 py-1 text-[11px] font-bold uppercase ${regionView === mode ? "bg-amber-500 text-zinc-950" : "bg-white/10 text-slate-200 hover:bg-white/20"}`,
-								children: mode === "all" ? "Both" : mode
+								className: `rounded-md px-2 py-1 text-[10px] font-bold uppercase ${regionView === mode ? "bg-amber-500 text-zinc-950" : "bg-white/10 text-slate-200 hover:bg-white/20"}`,
+								children: label
 							}, mode)),
 							gpsRoute && /* @__PURE__ */ import_jsx_runtime.jsx("button", {
 								type: "button",
@@ -64274,6 +67843,167 @@ function FullMapModal() {
 									strokeWidth: .55,
 									strokeDasharray: "1 1"
 								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("ellipse", {
+									cx: numPctX(18),
+									cy: numPctZ(300),
+									rx: Math.abs(numPctX(75) - numPctX(18)),
+									ry: Math.abs(numPctZ(355) - numPctZ(300)),
+									fill: "#166534",
+									fillOpacity: .38
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("ellipse", {
+									cx: numPctX(190),
+									cy: numPctZ(470),
+									rx: Math.abs(numPctX(290) - numPctX(190)),
+									ry: Math.abs(numPctZ(540) - numPctZ(470)),
+									fill: "#065f46",
+									fillOpacity: .5
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("line", {
+									x1: numPctX(-345),
+									y1: numPctZ(0),
+									x2: numPctX(-140),
+									y2: numPctZ(0),
+									stroke: "#cbd5e1",
+									strokeWidth: 1.1
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("line", {
+									x1: numPctX(-295),
+									y1: numPctZ(-70),
+									x2: numPctX(-295),
+									y2: numPctZ(70),
+									stroke: roadColor,
+									strokeWidth: .85
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("line", {
+									x1: numPctX(0),
+									y1: numPctZ(162),
+									x2: numPctX(0),
+									y2: numPctZ(302),
+									stroke: roadColor,
+									strokeWidth: .9
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("line", {
+									x1: numPctX(0),
+									y1: numPctZ(302),
+									x2: numPctX(150),
+									y2: numPctZ(310),
+									stroke: roadColor,
+									strokeWidth: .9
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("line", {
+									x1: numPctX(295),
+									y1: numPctZ(0),
+									x2: numPctX(295),
+									y2: numPctZ(195),
+									stroke: "#cbd5e1",
+									strokeWidth: 1
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("line", {
+									x1: numPctX(295),
+									y1: numPctZ(195),
+									x2: numPctX(150),
+									y2: numPctZ(310),
+									stroke: roadColor,
+									strokeWidth: .85
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("line", {
+									x1: numPctX(295),
+									y1: numPctZ(195),
+									x2: numPctX(445),
+									y2: numPctZ(215),
+									stroke: "#94a3b8",
+									strokeWidth: .85,
+									strokeDasharray: "1.4 1"
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("polyline", {
+									fill: "none",
+									stroke: "#eab308",
+									strokeWidth: .85,
+									points: `${numPctX(150)},${numPctZ(342)} ${numPctX(150)},${numPctZ(365)} ${numPctX(190)},${numPctZ(412)} ${numPctX(190)},${numPctZ(470)}`
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("line", {
+									x1: numPctX(190),
+									y1: numPctZ(470),
+									x2: numPctX(132),
+									y2: numPctZ(488),
+									stroke: "#38bdf8",
+									strokeWidth: .7
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("line", {
+									x1: numPctX(190),
+									y1: numPctZ(470),
+									x2: numPctX(232),
+									y2: numPctZ(492),
+									stroke: "#fbbf24",
+									strokeWidth: .7
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("line", {
+									x1: numPctX(190),
+									y1: numPctZ(470),
+									x2: numPctX(262),
+									y2: numPctZ(442),
+									stroke: "#f97316",
+									strokeWidth: .7
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("polyline", {
+									fill: "none",
+									stroke: "#eab308",
+									strokeWidth: .9,
+									points: `${numPctX(560)},${numPctZ(0)} ${numPctX(740)},${numPctZ(0)} ${numPctX(920)},${numPctZ(60)} ${numPctX(1060)},${numPctZ(120)}`
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("polyline", {
+									fill: "none",
+									stroke: "#22c55e",
+									strokeWidth: .85,
+									points: `${numPctX(740)},${numPctZ(0)} ${numPctX(840)},${numPctZ(150)} ${numPctX(915)},${numPctZ(205)} ${numPctX(870)},${numPctZ(260)} ${numPctX(940)},${numPctZ(260)} ${numPctX(990)},${numPctZ(325)} ${numPctX(950)},${numPctZ(405)} ${numPctX(1060)},${numPctZ(520)} ${numPctX(1060)},${numPctZ(620)} ${numPctX(1280)},${numPctZ(620)} ${numPctX(1460)},${numPctZ(480)}`
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("polyline", {
+									fill: "none",
+									stroke: "#cbd5e1",
+									strokeWidth: .8,
+									points: `${numPctX(740)},${numPctZ(0)} ${numPctX(880)},${numPctZ(-240)} ${numPctX(920)},${numPctZ(-480)} ${numPctX(1080)},${numPctZ(-560)} ${numPctX(1420)},${numPctZ(-480)} ${numPctX(1840)},${numPctZ(-640)} ${numPctX(2080)},${numPctZ(-760)} ${numPctX(2260)},${numPctZ(-520)} ${numPctX(2420)},${numPctZ(-340)}`
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("polyline", {
+									fill: "none",
+									stroke: "#38bdf8",
+									strokeWidth: .8,
+									points: `${numPctX(1280)},${numPctZ(620)} ${numPctX(1280)},${numPctZ(920)} ${numPctX(1480)},${numPctZ(980)} ${numPctX(1640)},${numPctZ(1080)} ${numPctX(1740)},${numPctZ(1180)} ${numPctX(1880)},${numPctZ(1020)}`
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("polyline", {
+									fill: "none",
+									stroke: "#4ade80",
+									strokeWidth: .65,
+									points: `${numPctX(190)},${numPctZ(470)} ${numPctX(-12)},${numPctZ(560)} ${numPctX(-140)},${numPctZ(740)}`
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+									cx: numPctX(1078),
+									cy: numPctZ(98),
+									r: 2,
+									fill: "#0284c7",
+									fillOpacity: .65
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+									cx: numPctX(920),
+									cy: numPctZ(-480),
+									r: 1.8,
+									fill: "#06b6d4",
+									fillOpacity: .65
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+									cx: numPctX(2400),
+									cy: numPctZ(-372),
+									r: 2.2,
+									fill: "#0284c7",
+									fillOpacity: .65
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+									cx: numPctX(1880),
+									cy: numPctZ(1020),
+									r: 2,
+									fill: "#0ea5e9",
+									fillOpacity: .65
+								}),
 								liveTelemetry.gpsWaypoints.length >= 2 && /* @__PURE__ */ import_jsx_runtime.jsx("polyline", {
 									fill: "none",
 									stroke: "#38bdf8",
@@ -64284,23 +68014,9 @@ function FullMapModal() {
 								})
 							]
 						}),
-						regionView !== "chatra" && /* @__PURE__ */ import_jsx_runtime.jsx("span", {
-							className: "absolute top-2 text-[10px] font-black tracking-widest text-amber-300/60 pointer-events-none",
-							style: { left: pctX(10) },
-							children: "PALAMU DISTRICT"
-						}),
-						regionView !== "palamu" && /* @__PURE__ */ import_jsx_runtime.jsx("span", {
-							className: "absolute top-2 text-[10px] font-black tracking-widest text-emerald-300/70 pointer-events-none",
-							style: { left: pctX(470) },
-							children: "CHATRA DISTRICT"
-						}),
-						regionView === "all" && /* @__PURE__ */ import_jsx_runtime.jsx("span", {
-							className: "absolute text-[9px] font-bold text-slate-200/80 bg-slate-950/70 px-1.5 py-0.5 rounded pointer-events-none -translate-x-1/2",
-							style: {
-								left: pctX(295),
-								top: pctZ(18)
-							},
-							children: "NH HIGHWAY"
+						/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+							className: "absolute bottom-2 left-2 text-[9px] font-bold text-slate-300/75 bg-slate-950/75 px-2 py-0.5 rounded pointer-events-none",
+							children: ["Mission: ", activeMissionTitle]
 						}),
 						liveTelemetry.missionX !== null && liveTelemetry.missionZ !== null && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 							className: "absolute -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-none",
@@ -64332,7 +68048,7 @@ function FullMapModal() {
 							const xVal = numPctX(lm.x);
 							const zVal = numPctZ(lm.z);
 							if (xVal < -2 || xVal > 102 || zVal < -2 || zVal > 102) return null;
-							const showLabel = regionView !== "all" || selected?.id === lm.id || lm.category === "dto" || lm.category === "temple" || lm.category === "waterfall" || lm.category === "chatra" || lm.category === "expansion";
+							const showLabel = regionView !== "all" || selected?.id === lm.id || lm.category === "temple" || lm.category === "waterfall" || lm.category === "dam" || lm.category === "lake" || lm.category === "hill" || lm.category === "park" || lm.category === "zoo" || lm.id === "betla_park" || lm.id === "palamu_fort" || lm.id === "netarhat_plateau" || lm.id === "garhwa_town" || lm.id === "redma";
 							return /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 								type: "button",
 								onClick: () => {
@@ -66249,12 +69965,16 @@ function SettingsModal() {
 	const qualities = [
 		"LOW",
 		"MEDIUM",
-		"HIGH"
+		"HIGH",
+		"ULTRA"
 	];
 	const weathers = [
 		"clear",
 		"cloudy",
-		"rain"
+		"rain",
+		"heavy_rain",
+		"fog",
+		"mist"
 	];
 	const langs = [
 		{
@@ -66297,7 +70017,7 @@ function SettingsModal() {
 						className: "text-xs text-slate-300 mb-1.5",
 						children: "Graphics Quality"
 					}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-						className: "grid grid-cols-3 gap-2",
+						className: "grid grid-cols-4 gap-2",
 						children: qualities.map((q) => /* @__PURE__ */ import_jsx_runtime.jsx("button", {
 							type: "button",
 							onClick: () => apply({ graphics: q }),
@@ -66400,8 +70120,8 @@ function SettingsModal() {
 							children: weathers.map((w) => /* @__PURE__ */ import_jsx_runtime.jsx("button", {
 								type: "button",
 								onClick: () => gameActions.setWeatherNow?.(w),
-								className: `py-1.5 rounded text-[11px] font-semibold capitalize ${weather === w ? "bg-amber-500 text-slate-950" : "bg-white/10 text-white"}`,
-								children: w
+								className: `py-1.5 rounded text-[10px] font-semibold capitalize ${weather === w ? "bg-amber-500 text-slate-950" : "bg-white/10 text-white"}`,
+								children: w.replace("_", " ")
 							}, w))
 						})] }), /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "text-xs text-slate-300 mb-1.5 flex items-center gap-1",

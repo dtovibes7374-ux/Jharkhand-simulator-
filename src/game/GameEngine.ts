@@ -25,6 +25,8 @@ import {
   getLocationNameAt,
   ITKHORI_TEMPLE_ZONE,
   KOLHUA_HILL_ZONE,
+  NETARHAT_TEMPLE_ZONE,
+  NETARHAT_VIEWPOINT_ZONE,
   PERSONAL_HOUSE_ZONE,
   PETROL_PUMP_ZONE,
   SHOP_LOCATIONS,
@@ -33,6 +35,8 @@ import {
   WATERFALL_ZONES,
 } from './city/CityData';
 import { buildChatraDistrict, type ChatraBuildResult } from './city/ChatraBuilder';
+import { buildPalamuNetarhatWorld, type PalamuNetarhatResult } from './city/PalamuNetarhatBuilder';
+import { buildJharkhandWorld, type JharkhandWorldResult } from './world/JharkhandWorldBuilder';
 import { getStoreById, STORE_CATALOG } from './city/StoreCatalog';
 import { computeRouteMetrics, findRoadPath } from './city/RoadGraph';
 import { animateHuman, createArticulatedHuman, type ArticulatedHuman } from './player/PlayerMesh';
@@ -144,6 +148,9 @@ export class GameEngine {
   private textures: ProceduralTexturePack;
   private city: CityBuildResult;
   private chatra: ChatraBuildResult;
+  private palamuWorld: PalamuNetarhatResult;
+  private jharkhandWorld: JharkhandWorldResult;
+  private chunkViewDist = 1400;
   private cameraCtrl = new CameraController();
 
   private player: ArticulatedHuman;
@@ -239,7 +246,7 @@ export class GameEngine {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(60, w / h, 0.15, 880);
+    this.camera = new THREE.PerspectiveCamera(60, w / h, 0.15, 2400);
 
     this.hemiLight = new THREE.HemisphereLight(0xbde0fe, 0x6b5c42, 0.85);
     this.scene.add(this.hemiLight);
@@ -268,6 +275,10 @@ export class GameEngine {
     this.scene.add(this.city.group);
     this.chatra = buildChatraDistrict(this.textures, this.physics, maxAniso);
     this.scene.add(this.chatra.group);
+    this.palamuWorld = buildPalamuNetarhatWorld(this.textures, this.physics, maxAniso);
+    this.scene.add(this.palamuWorld.group);
+    this.jharkhandWorld = buildJharkhandWorld(this.textures, this.physics, maxAniso);
+    this.scene.add(this.jharkhandWorld.group);
 
     const store = useGameStore.getState();
     this.lastKnownLevel = store.level;
@@ -1203,8 +1214,9 @@ export class GameEngine {
       muted: s.muted,
     });
     if (s.graphics === 'LOW') {
-      this.rainGeo.setDrawRange(0, Math.floor(this.totalRainCount * 0.45));
-      this.fog.density = 0.0058;
+      this.rainGeo.setDrawRange(0, Math.floor(this.totalRainCount * 0.4));
+      this.fog.density = 0.0048;
+      this.chunkViewDist = 850;
       this.city.lodSmallProps.forEach((p) => {
         p.visible = false;
       });
@@ -1214,8 +1226,9 @@ export class GameEngine {
         this.sunLight.castShadow = false;
       }
     } else if (s.graphics === 'MEDIUM') {
-      this.rainGeo.setDrawRange(0, Math.floor(this.totalRainCount * 0.75));
-      this.fog.density = 0.004;
+      this.rainGeo.setDrawRange(0, Math.floor(this.totalRainCount * 0.72));
+      this.fog.density = 0.0026;
+      this.chunkViewDist = 1350;
       this.city.lodSmallProps.forEach((p) => {
         p.visible = true;
       });
@@ -1224,9 +1237,10 @@ export class GameEngine {
         this.renderer.shadowMap.enabled = true;
         this.sunLight.castShadow = true;
       }
-    } else {
+    } else if (s.graphics === 'ULTRA') {
       this.rainGeo.setDrawRange(0, this.totalRainCount);
-      this.fog.density = 0.003;
+      this.fog.density = 0.0011;
+      this.chunkViewDist = 2800;
       this.city.lodSmallProps.forEach((p) => {
         p.visible = true;
       });
@@ -1235,16 +1249,32 @@ export class GameEngine {
         this.renderer.shadowMap.enabled = true;
         this.sunLight.castShadow = true;
       }
+    } else {
+      this.rainGeo.setDrawRange(0, this.totalRainCount);
+      this.fog.density = 0.0017;
+      this.chunkViewDist = 1900;
+      this.city.lodSmallProps.forEach((p) => {
+        p.visible = true;
+      });
+      if (!this.isSoftwareGl) {
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+        this.renderer.shadowMap.enabled = true;
+        this.sunLight.castShadow = true;
+      }
     }
     this.applyWeatherMaterials(useGameStore.getState().weather);
   }
 
   private applyWeatherMaterials(weather: WeatherMode) {
-    const wet = weather === 'rain';
+    const wet = weather === 'rain' || weather === 'heavy_rain';
     this.rainPoints.visible = wet;
-    for (const mat of this.city.asphaltMaterials) {
-      mat.roughness = wet ? 0.22 : 0.86;
-      mat.metalness = wet ? 0.35 : 0.04;
+    if (weather === 'fog') this.fog.density = Math.max(this.fog.density, 0.0075);
+    else if (weather === 'mist') this.fog.density = Math.max(this.fog.density, 0.0046);
+    else if (weather === 'heavy_rain') this.fog.density = Math.max(this.fog.density, 0.0052);
+    const allAsphalt = [...this.city.asphaltMaterials, ...this.jharkhandWorld.asphaltMaterials];
+    for (const mat of allAsphalt) {
+      mat.roughness = wet ? (weather === 'heavy_rain' ? 0.16 : 0.24) : 0.86;
+      mat.metalness = wet ? 0.36 : 0.04;
       mat.envMapIntensity = wet ? 1.5 : 0.8;
     }
   }
@@ -1526,11 +1556,35 @@ export class GameEngine {
       gameActions.openStore?.(prompt.id);
       return;
     }
+    if (prompt.kind === 'gate' && prompt.id) {
+      const gate = this.palamuWorld.gates.find((g) => g.id === prompt.id);
+      if (gate) {
+        gate.open = !gate.open;
+        gate.targetAngle = gate.open ? 1 : 0;
+        this.physics.setColliderEnabled(gate.colliderId, !gate.open);
+        this.audio.playDoor(!gate.open);
+        store.pushNotification(
+          gate.open ? `${gate.name} opened` : `${gate.name} closed`,
+          'success'
+        );
+      }
+      return;
+    }
     if (prompt.kind === 'temple') {
       this.audio.playTempleBell();
       store.addXp(120);
-      store.unlockAchievement('temple_visit', 'Pilgrim of Chatra');
+      store.unlockAchievement('temple_visit', 'Pilgrim of Jharkhand');
       store.pushNotification('Sacred Temple Bell rung! (+120 XP)', 'success');
+      return;
+    }
+    if (prompt.kind === 'viewpoint') {
+      store.addXp(100);
+      store.pushNotification('Panoramic Netarhat Sunset View! Open Drone Camera for aerial view (+100 XP).', 'success');
+      return;
+    }
+    if (prompt.kind === 'wildlife') {
+      store.addXp(120);
+      store.pushNotification('Asiatic Elephant spotted safely in Betla National Park! (+120 XP)', 'success');
       return;
     }
     if (prompt.kind === 'waterfall') {
@@ -1722,8 +1776,8 @@ export class GameEngine {
     const isNight = dayFactor < 0.35;
     const isSunset = dayFactor > 0.12 && dayFactor < 0.85;
     const sunAngle = ((hour - 6) / 12) * Math.PI;
-    const isRain = store.weather === 'rain';
-    const isCloudy = store.weather === 'cloudy' || isRain;
+    const isRain = store.weather === 'rain' || store.weather === 'heavy_rain';
+    const isCloudy = store.weather === 'cloudy' || store.weather === 'fog' || store.weather === 'mist' || isRain;
 
     const elev = Math.max(0.22, Math.sin(sunAngle));
     this.sunLight.position.set(
@@ -1832,6 +1886,109 @@ export class GameEngine {
       });
     });
     this.chatra.templeFlag.rotation.y = Math.sin(this.elapsed * 3.2) * 0.2;
+
+    // Animate Palamu / Netarhat waterfalls, mist, temple flags, gates & Asiatic elephants
+    for (const mat of this.palamuWorld.waterfallSheets) {
+      if (mat.map) mat.map.offset.y = (this.elapsed * 0.72) % 1;
+    }
+    this.palamuWorld.mistGroups.forEach((mg, gi) => {
+      mg.children.forEach((puff, pi) => {
+        puff.position.y = 0.9 + ((this.elapsed * 1.3 + pi * 0.45 + gi) % 4.5);
+      });
+    });
+    for (const flag of this.palamuWorld.templeFlags) {
+      flag.rotation.y = Math.sin(this.elapsed * 3.4) * 0.24;
+    }
+    for (const gate of this.palamuWorld.gates) {
+      gate.angle = THREE.MathUtils.damp(gate.angle, gate.targetAngle, 4.5, dt);
+      if (gate.kind === 'barrier') {
+        gate.pivotLeft.rotation.z = gate.angle * (Math.PI * 0.46);
+      } else {
+        gate.pivotLeft.rotation.y = -gate.angle * (Math.PI * 0.56);
+        if (gate.pivotRight) {
+          gate.pivotRight.rotation.y = gate.angle * (Math.PI * 0.56);
+        }
+      }
+    }
+    for (const el of this.palamuWorld.elephants) {
+      // Natural ear flapping & gentle trunk sway even while idle
+      const earSway = Math.sin(this.elapsed * 1.9 + el.walkPhase) * 0.16;
+      if (el.ears[0]) el.ears[0].rotation.y = -earSway;
+      if (el.ears[1]) el.ears[1].rotation.y = earSway;
+      el.tail.rotation.z = Math.sin(this.elapsed * 2.6 + el.walkPhase) * 0.22;
+      el.trunkSegments.forEach((seg, si) => {
+        seg.rotation.x = 0.18 + Math.sin(this.elapsed * 1.4 + si * 0.5 + el.walkPhase) * 0.12;
+      });
+
+      if (el.idleTimer > 0) {
+        el.idleTimer -= dt;
+        el.legs.forEach((lg) => {
+          lg.rotation.x = THREE.MathUtils.damp(lg.rotation.x, 0, 5, dt);
+        });
+      } else {
+        const dx = el.targetX - el.x;
+        const dz = el.targetZ - el.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 1.8) {
+          el.idleTimer = 2.0 + Math.random() * 3.5;
+          const a = Math.random() * Math.PI * 2;
+          const r = 3 + Math.random() * el.patrolRadius;
+          el.targetX = el.homeX + Math.cos(a) * r;
+          el.targetZ = el.homeZ + Math.sin(a) * r;
+        } else {
+          const desiredYaw = Math.atan2(dx, dz);
+          let deltaYaw = desiredYaw - el.yaw;
+          while (deltaYaw > Math.PI) deltaYaw -= Math.PI * 2;
+          while (deltaYaw < -Math.PI) deltaYaw += Math.PI * 2;
+          el.yaw += Math.max(-dt * 1.1, Math.min(dt * 1.1, deltaYaw));
+
+          const nx = el.x + Math.sin(el.yaw) * el.speed * dt;
+          const nz = el.z + Math.cos(el.yaw) * el.speed * dt;
+          // Respect trees, walls, and obstacles by temporarily disabling own collider
+          this.physics.setColliderEnabled(el.colliderId, false);
+          const resolved = this.physics.resolveCircle(nx, nz, 2.2);
+          this.physics.setColliderEnabled(el.colliderId, true);
+          el.x = resolved.x;
+          el.z = resolved.z;
+          if (resolved.hit) {
+            const a = Math.random() * Math.PI * 2;
+            const r = 4 + Math.random() * el.patrolRadius;
+            el.targetX = el.homeX + Math.cos(a) * r;
+            el.targetZ = el.homeZ + Math.sin(a) * r;
+          }
+          el.walkPhase += dt * 3.4;
+          const stride = Math.sin(el.walkPhase) * 0.24;
+          if (el.legs[0]) el.legs[0].rotation.x = stride;
+          if (el.legs[1]) el.legs[1].rotation.x = -stride;
+          if (el.legs[2]) el.legs[2].rotation.x = -stride;
+          if (el.legs[3]) el.legs[3].rotation.x = stride;
+        }
+      }
+      const groundY = this.physics.groundHeightAt(el.x, el.z);
+      el.group.position.set(el.x, groundY, el.z);
+      el.group.rotation.y = el.yaw;
+      this.physics.updateBox(el.colliderId, el.x, el.z, 2.8, 3.6, 4.0);
+    }
+
+    // Animate Jharkhand expanded waterfalls, mist, temple flags, water shimmer & distance-based chunk LOD culling
+    for (const mat of this.jharkhandWorld.waterfallSheets) {
+      if (mat.map) mat.map.offset.y = (this.elapsed * 0.76) % 1;
+    }
+    for (const mat of this.jharkhandWorld.waterMaterials) {
+      if (mat.map) mat.map.offset.y = (this.elapsed * 0.05) % 1;
+    }
+    this.jharkhandWorld.mistGroups.forEach((mg, gi) => {
+      mg.children.forEach((puff, pi) => {
+        puff.position.y = 1.1 + ((this.elapsed * 1.45 + pi * 0.4 + gi) % 5.2);
+      });
+    });
+    for (const flag of this.jharkhandWorld.templeFlags) {
+      flag.rotation.y = Math.sin(this.elapsed * 3.2) * 0.25;
+    }
+    for (const ch of this.jharkhandWorld.chunks) {
+      const dist = Math.hypot(focusX - ch.cx, focusZ - ch.cz);
+      ch.group.visible = dist < this.chunkViewDist + ch.radius;
+    }
 
     let maxWfProx = 0;
     for (const wf of WATERFALL_ZONES) {
@@ -2181,6 +2338,19 @@ export class GameEngine {
       return;
     }
 
+    // 2b. Interactive Gates (Betla, Palamu Fort, Netarhat Forest & Hilltop Temple) — works on foot AND in vehicles!
+    for (const gate of this.palamuWorld.gates) {
+      if (Math.hypot(px - gate.x, pz - gate.z) < 12.5) {
+        store.setInteractPrompt({
+          kind: 'gate',
+          label: gate.open ? `Close ${gate.name}` : `Open ${gate.name}`,
+          sublabel: gate.hindiName,
+          id: gate.id,
+        });
+        return;
+      }
+    }
+
     // 3. Petrol Pump refuel prompt
     if (this.activeVehicle) {
       const pumpDist = Math.hypot(px - PETROL_PUMP_ZONE.x, pz - PETROL_PUMP_ZONE.z);
@@ -2239,6 +2409,20 @@ export class GameEngine {
     if (Math.hypot(px - KOLHUA_HILL_ZONE.x, pz - KOLHUA_HILL_ZONE.z) < 22) {
       store.setInteractPrompt({ kind: 'temple', label: 'Maa Kauleshwari Temple', sublabel: 'Ring Hilltop Bell' });
       return;
+    }
+    if (Math.hypot(px - NETARHAT_TEMPLE_ZONE.x, pz - NETARHAT_TEMPLE_ZONE.z) < 20) {
+      store.setInteractPrompt({ kind: 'temple', label: 'Netarhat Hilltop Temple', sublabel: 'Ring Temple Bell' });
+      return;
+    }
+    if (Math.hypot(px - NETARHAT_VIEWPOINT_ZONE.x, pz - NETARHAT_VIEWPOINT_ZONE.z) < 16) {
+      store.setInteractPrompt({ kind: 'viewpoint', label: 'Netarhat Sunset Viewpoint', sublabel: 'Scenic Overlook · Drone View' });
+      return;
+    }
+    for (const el of this.palamuWorld.elephants) {
+      if (Math.hypot(px - el.x, pz - el.z) < 11) {
+        store.setInteractPrompt({ kind: 'wildlife', label: 'Observe Asiatic Elephant', sublabel: 'Betla National Park' });
+        return;
+      }
     }
     for (const wf of WATERFALL_ZONES) {
       if (Math.hypot(px - wf.x, pz - wf.z) < 24) {
@@ -2546,6 +2730,8 @@ export class GameEngine {
     this.rainMat.dispose();
     this.city.dispose();
     this.chatra.dispose();
+    this.palamuWorld.dispose();
+    this.jharkhandWorld.dispose();
     if (this.taxiRig) this.taxiRig.dispose();
     this.textures.dispose();
     this.audio.dispose();

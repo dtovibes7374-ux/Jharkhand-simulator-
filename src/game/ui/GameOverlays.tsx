@@ -341,8 +341,8 @@ export function SettingsModal() {
 
   if (overlay !== 'settings') return null;
 
-  const qualities: GraphicsQuality[] = ['LOW', 'MEDIUM', 'HIGH'];
-  const weathers: WeatherMode[] = ['clear', 'cloudy', 'rain'];
+  const qualities: GraphicsQuality[] = ['LOW', 'MEDIUM', 'HIGH', 'ULTRA'];
+  const weathers: WeatherMode[] = ['clear', 'cloudy', 'rain', 'heavy_rain', 'fog', 'mist'];
   const langs: { id: LanguageMode; label: string }[] = [
     { id: 'both', label: 'Hindi + EN' },
     { id: 'hindi', label: 'Hindi' },
@@ -367,7 +367,7 @@ export function SettingsModal() {
         <div className="p-4 flex flex-col gap-3.5 overflow-y-auto text-sm">
           <div>
             <div className="text-xs text-slate-300 mb-1.5">Graphics Quality</div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-2">
               {qualities.map((q) => (
                 <button key={q} type="button" onClick={() => apply({ graphics: q })} className={`py-2 rounded-lg text-xs font-semibold ${settings.graphics === q ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-white'}`}>
                   {q}
@@ -434,7 +434,7 @@ export function SettingsModal() {
               <div className="text-xs text-slate-300 mb-1.5 flex items-center gap-1"><CloudRain className="w-3.5 h-3.5 text-sky-400" />Weather</div>
               <div className="grid grid-cols-3 gap-1">
                 {weathers.map((w) => (
-                  <button key={w} type="button" onClick={() => gameActions.setWeatherNow?.(w)} className={`py-1.5 rounded text-[11px] font-semibold capitalize ${weather === w ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-white'}`}>{w}</button>
+                  <button key={w} type="button" onClick={() => gameActions.setWeatherNow?.(w)} className={`py-1.5 rounded text-[10px] font-semibold capitalize ${weather === w ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-white'}`}>{w.replace('_', ' ')}</button>
                 ))}
               </div>
             </div>

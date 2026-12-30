@@ -84,6 +84,50 @@ export function MiniMap() {
             ctx.moveTo(c1.sx, c1.sy);
             ctx.lineTo(c2.sx, c2.sy);
           }
+          // Bridge across Koel River + Garhwa Town roads
+          const br1 = toScreen(-216, 0);
+          const br2 = toScreen(-148, 0);
+          ctx.moveTo(br1.sx, br1.sy);
+          ctx.lineTo(br2.sx, br2.sy);
+          const gr1 = toScreen(-345, 0);
+          ctx.moveTo(gr1.sx, gr1.sy);
+          ctx.lineTo(br1.sx, br1.sy);
+          const grN = toScreen(-295, -70);
+          const grS = toScreen(-295, 70);
+          ctx.moveTo(grN.sx, grN.sy);
+          ctx.lineTo(grS.sx, grS.sy);
+          // Betla & Palamu Fort roads
+          const bt1 = toScreen(0, 162);
+          const bt2 = toScreen(0, 302);
+          ctx.moveTo(bt1.sx, bt1.sy);
+          ctx.lineTo(bt2.sx, bt2.sy);
+          const pf1 = toScreen(150, 310);
+          ctx.lineTo(pf1.sx, pf1.sy);
+          // Latehar & Ranchi corridor
+          const lt1 = toScreen(295, 0);
+          const lt2 = toScreen(295, 195);
+          ctx.moveTo(lt1.sx, lt1.sy);
+          ctx.lineTo(lt2.sx, lt2.sy);
+          ctx.lineTo(pf1.sx, pf1.sy);
+          const rc1 = toScreen(445, 215);
+          ctx.moveTo(lt2.sx, lt2.sy);
+          ctx.lineTo(rc1.sx, rc1.sy);
+          // Netarhat ghat road
+          const nh1 = toScreen(150, 342);
+          const nh2 = toScreen(190, 412);
+          const nh3 = toScreen(190, 470);
+          ctx.moveTo(nh1.sx, nh1.sy);
+          ctx.lineTo(nh2.sx, nh2.sy);
+          ctx.lineTo(nh3.sx, nh3.sy);
+          const nhWf = toScreen(132, 488);
+          const nhVp = toScreen(232, 492);
+          const nhTp = toScreen(262, 442);
+          ctx.moveTo(nh3.sx, nh3.sy);
+          ctx.lineTo(nhWf.sx, nhWf.sy);
+          ctx.moveTo(nh3.sx, nh3.sy);
+          ctx.lineTo(nhVp.sx, nhVp.sy);
+          ctx.moveTo(nh3.sx, nh3.sy);
+          ctx.lineTo(nhTp.sx, nhTp.sy);
           ctx.stroke();
 
           // Blue GPS road-based route line
@@ -112,15 +156,23 @@ export function MiniMap() {
                   ? '#fb923c'
                   : lm.category === 'waterfall'
                     ? '#38bdf8'
-                    : lm.category === 'expansion'
-                      ? '#a78bfa'
-                      : lm.id === 'petrol_pump'
-                        ? '#ef4444'
-                        : lm.id === 'police'
-                          ? '#60a5fa'
-                          : '#9ca3af';
+                    : lm.category === 'fort'
+                      ? '#d97706'
+                      : lm.category === 'wildlife'
+                        ? '#4ade80'
+                        : lm.category === 'gateway'
+                          ? '#10b981'
+                          : lm.category === 'viewpoint'
+                            ? '#facc15'
+                            : lm.category === 'expansion'
+                              ? '#a78bfa'
+                              : lm.id === 'petrol_pump'
+                                ? '#ef4444'
+                                : lm.id === 'police'
+                                  ? '#60a5fa'
+                                  : '#9ca3af';
             ctx.beginPath();
-            ctx.arc(p.sx, p.sy, lm.category === 'dto' || lm.category === 'temple' || lm.category === 'waterfall' ? 2.8 : 2.1, 0, Math.PI * 2);
+            ctx.arc(p.sx, p.sy, lm.category === 'dto' || lm.category === 'temple' || lm.category === 'waterfall' || lm.category === 'fort' || lm.category === 'wildlife' ? 2.9 : 2.1, 0, Math.PI * 2);
             ctx.fill();
           }
 
@@ -194,14 +246,19 @@ export function FullMapModal() {
   const activeMissionTitle = useGameStore((s) => s.activeMissionTitle);
   const gpsRoute = useGameStore((s) => s.gpsRoute);
   const [selected, setSelected] = useState<LandmarkDef | null>(null);
-  const [regionView, setRegionView] = useState<'all' | 'palamu' | 'chatra'>('all');
+  const [regionView, setRegionView] = useState<'all' | 'palamu' | 'ranchi' | 'east' | 'north' | 'jamshedpur'>('all');
 
   if (overlay !== 'map') return null;
 
-  const minX = regionView === 'chatra' ? 280 : -200;
-  const maxX = regionView === 'palamu' ? 215 : 755;
-  const minZ = -230;
-  const maxZ = 225;
+  const bounds: Record<typeof regionView, [number, number, number, number]> = {
+    all: [-410, 2600, -900, 1340],
+    palamu: [-380, 420, -240, 840],
+    ranchi: [720, 1620, 20, 1080],
+    east: [1380, 2580, -880, -140],
+    north: [260, 1280, -680, 240],
+    jamshedpur: [1420, 2120, 860, 1320],
+  };
+  const [minX, maxX, minZ, maxZ] = bounds[regionView];
   const spanX = maxX - minX;
   const spanZ = maxZ - minZ;
 
@@ -211,8 +268,11 @@ export function FullMapModal() {
   const pctZ = (val: number) => `${numPctZ(val)}%`;
 
   const visibleLandmarks = LANDMARKS.filter((lm) => {
-    if (regionView === 'palamu') return (lm.district ?? 'palamu') === 'palamu';
-    if (regionView === 'chatra') return lm.district === 'chatra';
+    if (regionView === 'palamu') return (lm.district ?? 'palamu') === 'palamu' || lm.district === 'latehar';
+    if (regionView === 'ranchi') return lm.district === 'ranchi' || lm.district === 'ramgarh';
+    if (regionView === 'east') return lm.district === 'giridih' || lm.district === 'deoghar' || lm.district === 'dumka';
+    if (regionView === 'north') return lm.district === 'chatra' || lm.district === 'hazaribagh';
+    if (regionView === 'jamshedpur') return lm.district === 'jamshedpur' || lm.id === 'deori_mandir';
     return true;
   });
 
@@ -224,25 +284,32 @@ export function FullMapModal() {
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
           <div>
             <h2 className="font-display text-xl font-bold tracking-wide text-white">
-              Palamu &amp; Chatra · Interactive Highway Map
+              Jharkhand Open World · 8-Region Map
             </h2>
             <p className="text-xs text-slate-300">
-              Tap any landmark to route with GPS or fast travel · Mission: {activeMissionTitle}
+              Palamu · Latehar · Chatra · Hazaribagh · Ramgarh · Ranchi · Giridih · Deoghar · Dumka · Jamshedpur
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
-            {(['all', 'palamu', 'chatra'] as const).map((mode) => (
+          <div className="flex flex-wrap items-center gap-1">
+            {([
+              ['all', 'All JH'],
+              ['palamu', 'Palamu/Latehar'],
+              ['north', 'Chatra/Hzb'],
+              ['ranchi', 'Ramgarh/Ranchi'],
+              ['east', 'Giridih/Deoghar/Dumka'],
+              ['jamshedpur', 'Jamshedpur'],
+            ] as const).map(([mode, label]) => (
               <button
                 key={mode}
                 type="button"
                 onClick={() => setRegionView(mode)}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-bold uppercase ${
+                className={`rounded-md px-2 py-1 text-[10px] font-bold uppercase ${
                   regionView === mode
                     ? 'bg-amber-500 text-zinc-950'
                     : 'bg-white/10 text-slate-200 hover:bg-white/20'
                 }`}
               >
-                {mode === 'all' ? 'Both' : mode}
+                {label}
               </button>
             ))}
             {gpsRoute && (
@@ -326,6 +393,34 @@ export function FullMapModal() {
             <line x1={numPctX(560)} y1={numPctZ(-65)} x2={numPctX(640)} y2={numPctZ(-60)} stroke={roadColor} strokeWidth={0.75} />
             <line x1={numPctX(560)} y1={numPctZ(65)} x2={numPctX(630)} y2={numPctZ(120)} stroke={roadColor} strokeWidth={0.75} />
             <line x1={numPctX(440)} y1={numPctZ(65)} x2={numPctX(340)} y2={numPctZ(165)} stroke="#94a3b8" strokeWidth={0.55} strokeDasharray="1 1" />
+            {/* Netarhat Elevated Plateau & Betla Forest tint */}
+            <ellipse cx={numPctX(18)} cy={numPctZ(300)} rx={Math.abs(numPctX(75) - numPctX(18))} ry={Math.abs(numPctZ(355) - numPctZ(300))} fill="#166534" fillOpacity={0.38} />
+            <ellipse cx={numPctX(190)} cy={numPctZ(470)} rx={Math.abs(numPctX(290) - numPctX(190))} ry={Math.abs(numPctZ(540) - numPctZ(470))} fill="#065f46" fillOpacity={0.5} />
+            {/* Garhwa Bridge & Town */}
+            <line x1={numPctX(-345)} y1={numPctZ(0)} x2={numPctX(-140)} y2={numPctZ(0)} stroke="#cbd5e1" strokeWidth={1.1} />
+            <line x1={numPctX(-295)} y1={numPctZ(-70)} x2={numPctX(-295)} y2={numPctZ(70)} stroke={roadColor} strokeWidth={0.85} />
+            {/* Betla, Palamu Fort & Latehar roads */}
+            <line x1={numPctX(0)} y1={numPctZ(162)} x2={numPctX(0)} y2={numPctZ(302)} stroke={roadColor} strokeWidth={0.9} />
+            <line x1={numPctX(0)} y1={numPctZ(302)} x2={numPctX(150)} y2={numPctZ(310)} stroke={roadColor} strokeWidth={0.9} />
+            <line x1={numPctX(295)} y1={numPctZ(0)} x2={numPctX(295)} y2={numPctZ(195)} stroke="#cbd5e1" strokeWidth={1.0} />
+            <line x1={numPctX(295)} y1={numPctZ(195)} x2={numPctX(150)} y2={numPctZ(310)} stroke={roadColor} strokeWidth={0.85} />
+            <line x1={numPctX(295)} y1={numPctZ(195)} x2={numPctX(445)} y2={numPctZ(215)} stroke="#94a3b8" strokeWidth={0.85} strokeDasharray="1.4 1" />
+            {/* Netarhat Ghat Road & branches */}
+            <polyline fill="none" stroke="#eab308" strokeWidth={0.85} points={`${numPctX(150)},${numPctZ(342)} ${numPctX(150)},${numPctZ(365)} ${numPctX(190)},${numPctZ(412)} ${numPctX(190)},${numPctZ(470)}`} />
+            <line x1={numPctX(190)} y1={numPctZ(470)} x2={numPctX(132)} y2={numPctZ(488)} stroke="#38bdf8" strokeWidth={0.7} />
+            <line x1={numPctX(190)} y1={numPctZ(470)} x2={numPctX(232)} y2={numPctZ(492)} stroke="#fbbf24" strokeWidth={0.7} />
+            <line x1={numPctX(190)} y1={numPctZ(470)} x2={numPctX(262)} y2={numPctZ(442)} stroke="#f97316" strokeWidth={0.7} />
+            {/* All-Jharkhand Highway Corridors */}
+            <polyline fill="none" stroke="#eab308" strokeWidth={0.9} points={`${numPctX(560)},${numPctZ(0)} ${numPctX(740)},${numPctZ(0)} ${numPctX(920)},${numPctZ(60)} ${numPctX(1060)},${numPctZ(120)}`} />
+            <polyline fill="none" stroke="#22c55e" strokeWidth={0.85} points={`${numPctX(740)},${numPctZ(0)} ${numPctX(840)},${numPctZ(150)} ${numPctX(915)},${numPctZ(205)} ${numPctX(870)},${numPctZ(260)} ${numPctX(940)},${numPctZ(260)} ${numPctX(990)},${numPctZ(325)} ${numPctX(950)},${numPctZ(405)} ${numPctX(1060)},${numPctZ(520)} ${numPctX(1060)},${numPctZ(620)} ${numPctX(1280)},${numPctZ(620)} ${numPctX(1460)},${numPctZ(480)}`} />
+            <polyline fill="none" stroke="#cbd5e1" strokeWidth={0.8} points={`${numPctX(740)},${numPctZ(0)} ${numPctX(880)},${numPctZ(-240)} ${numPctX(920)},${numPctZ(-480)} ${numPctX(1080)},${numPctZ(-560)} ${numPctX(1420)},${numPctZ(-480)} ${numPctX(1840)},${numPctZ(-640)} ${numPctX(2080)},${numPctZ(-760)} ${numPctX(2260)},${numPctZ(-520)} ${numPctX(2420)},${numPctZ(-340)}`} />
+            <polyline fill="none" stroke="#38bdf8" strokeWidth={0.8} points={`${numPctX(1280)},${numPctZ(620)} ${numPctX(1280)},${numPctZ(920)} ${numPctX(1480)},${numPctZ(980)} ${numPctX(1640)},${numPctZ(1080)} ${numPctX(1740)},${numPctZ(1180)} ${numPctX(1880)},${numPctZ(1020)}`} />
+            <polyline fill="none" stroke="#4ade80" strokeWidth={0.65} points={`${numPctX(190)},${numPctZ(470)} ${numPctX(-12)},${numPctZ(560)} ${numPctX(-140)},${numPctZ(740)}`} />
+            {/* Major Reservoirs & Lakes */}
+            <circle cx={numPctX(1078)} cy={numPctZ(98)} r={2.0} fill="#0284c7" fillOpacity={0.65} />
+            <circle cx={numPctX(920)} cy={numPctZ(-480)} r={1.8} fill="#06b6d4" fillOpacity={0.65} />
+            <circle cx={numPctX(2400)} cy={numPctZ(-372)} r={2.2} fill="#0284c7" fillOpacity={0.65} />
+            <circle cx={numPctX(1880)} cy={numPctZ(1020)} r={2.0} fill="#0ea5e9" fillOpacity={0.65} />
 
             {/* Blue GPS road route polyline */}
             {liveTelemetry.gpsWaypoints.length >= 2 && (
@@ -340,22 +435,10 @@ export function FullMapModal() {
             )}
           </svg>
 
-          {/* District Labels */}
-          {regionView !== 'chatra' && (
-            <span className="absolute top-2 text-[10px] font-black tracking-widest text-amber-300/60 pointer-events-none" style={{ left: pctX(10) }}>
-              PALAMU DISTRICT
-            </span>
-          )}
-          {regionView !== 'palamu' && (
-            <span className="absolute top-2 text-[10px] font-black tracking-widest text-emerald-300/70 pointer-events-none" style={{ left: pctX(470) }}>
-              CHATRA DISTRICT
-            </span>
-          )}
-          {regionView === 'all' && (
-            <span className="absolute text-[9px] font-bold text-slate-200/80 bg-slate-950/70 px-1.5 py-0.5 rounded pointer-events-none -translate-x-1/2" style={{ left: pctX(295), top: pctZ(18) }}>
-              NH HIGHWAY
-            </span>
-          )}
+          {/* Regional Watermark Labels */}
+          <span className="absolute bottom-2 left-2 text-[9px] font-bold text-slate-300/75 bg-slate-950/75 px-2 py-0.5 rounded pointer-events-none">
+            Mission: {activeMissionTitle}
+          </span>
 
           {/* Mission Marker */}
           {liveTelemetry.missionX !== null && liveTelemetry.missionZ !== null && (
@@ -381,7 +464,21 @@ export function FullMapModal() {
             const xVal = numPctX(lm.x);
             const zVal = numPctZ(lm.z);
             if (xVal < -2 || xVal > 102 || zVal < -2 || zVal > 102) return null;
-            const showLabel = regionView !== 'all' || selected?.id === lm.id || lm.category === 'dto' || lm.category === 'temple' || lm.category === 'waterfall' || lm.category === 'chatra' || lm.category === 'expansion';
+            const showLabel =
+              regionView !== 'all' ||
+              selected?.id === lm.id ||
+              lm.category === 'temple' ||
+              lm.category === 'waterfall' ||
+              lm.category === 'dam' ||
+              lm.category === 'lake' ||
+              lm.category === 'hill' ||
+              lm.category === 'park' ||
+              lm.category === 'zoo' ||
+              lm.id === 'betla_park' ||
+              lm.id === 'palamu_fort' ||
+              lm.id === 'netarhat_plateau' ||
+              lm.id === 'garhwa_town' ||
+              lm.id === 'redma';
             return (
               <button
                 key={lm.id}

@@ -72,8 +72,8 @@ export function buildDaltonganjCity(
   const houseUpgradeMeshes: Record<string, THREE.Object3D> = {};
   const lodSmallProps: THREE.Object3D[] = [];
 
-  // 1. Extended Ground Terrain (covers Palamu + NH Highway + Chatra District)
-  const terrainGeo = trackGeo(new THREE.PlaneGeometry(1900, 1200));
+  // 1. Extended Ground Terrain (covers full 8-region Jharkhand Open World)
+  const terrainGeo = trackGeo(new THREE.PlaneGeometry(3600, 2900));
   const terrainMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.grassMap,
@@ -83,7 +83,7 @@ export function buildDaltonganjCity(
   );
   const terrain = new THREE.Mesh(terrainGeo, terrainMat);
   terrain.rotation.x = -Math.PI / 2;
-  terrain.position.set(280, -0.04, 0);
+  terrain.position.set(1080, -0.05, 220);
   terrain.receiveShadow = true;
   group.add(terrain);
 
