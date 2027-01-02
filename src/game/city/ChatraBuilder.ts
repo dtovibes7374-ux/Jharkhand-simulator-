@@ -375,12 +375,18 @@ export function buildChatraDistrict(
   for (let i = 0; i < 160; i++) {
     const rx = 210 + ((i * 73) % 520);
     const rz = -235 + ((i * 131) % 470);
-    if (Math.abs(rz) < 18 && rx < 440) continue; // keep highway clear
-    if (rx > 420 && rx < 580 && rz > -105 && rz < 105) continue; // keep Chatra town clear
-    if (Math.hypot(rx - ITKHORI_TEMPLE_ZONE.x, rz - ITKHORI_TEMPLE_ZONE.z) < 34) continue;
-    if (Math.hypot(rx - KOLHUA_HILL_ZONE.x, rz - KOLHUA_HILL_ZONE.z) < 30) continue;
-    if (Math.hypot(rx - TAMASIN_WATERFALL_ZONE.x, rz - TAMASIN_WATERFALL_ZONE.z) < 28) continue;
-    if (Math.hypot(rx - MALUDAH_WATERFALL_ZONE.x, rz - MALUDAH_WATERFALL_ZONE.z) < 28) continue;
+    if (Math.abs(rz) < 20 && rx < 440) continue; // keep highway clear
+    if (rx > 345 && rx < 695 && rz > -160 && rz < 185) continue; // keep expanded Chatra town, colony, stadium, parks & station clear
+    if (Math.hypot(rx - ITKHORI_TEMPLE_ZONE.x, rz - ITKHORI_TEMPLE_ZONE.z) < 38) continue;
+    if (Math.hypot(rx - KOLHUA_HILL_ZONE.x, rz - KOLHUA_HILL_ZONE.z) < 34) continue;
+    if (Math.hypot(rx - TAMASIN_WATERFALL_ZONE.x, rz - TAMASIN_WATERFALL_ZONE.z) < 30) continue;
+    if (Math.hypot(rx - MALUDAH_WATERFALL_ZONE.x, rz - MALUDAH_WATERFALL_ZONE.z) < 30) continue;
+    if (Math.hypot(rx - KUNDA_PALACE_PIN.x, rz - KUNDA_PALACE_PIN.z) < 26) continue;
+    if (Math.hypot(rx - 480, rz - -295) < 26) continue; // keep Kanhachatti & Lakshmanpur Dam clear
+    if (Math.hypot(rx - 320, rz - -245) < 26) continue; // keep Hunterganj clear
+    if (Math.hypot(rx - 290, rz - -120) < 24) continue; // keep Pratappur clear
+    if (Math.hypot(rx - 500, rz - 225) < 24) continue; // keep Tandwa clear
+    if (Math.hypot(rx - 440, rz - 225) < 24) continue; // keep Lawalong clear
     forestSpots.push([rx, rz]);
   }
   const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.38, 4.4, 7));

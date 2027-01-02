@@ -105,17 +105,17 @@ export function buildDaltonganjCity(
   // Rolling Jharkhand horizon hills — TRUE heightfield meshes sharing exact geometry with physics.groundHeightAt()!
   // Zero mismatched cone/circle colliders and cleared completely off all highways & Palashpur Village.
   const horizonHillDefs: { id: string; x: number; z: number; outerR: number; flatR: number; peak: number }[] = [
-    { id: 'hz_nw1', x: -360, z: -320, outerR: 115, flatR: 20, peak: 28 },
-    { id: 'hz_n1', x: -140, z: -375, outerR: 120, flatR: 22, peak: 30 },
-    { id: 'hz_n2', x: 80, z: -375, outerR: 118, flatR: 22, peak: 28 },
-    { id: 'hz_n3', x: 225, z: -415, outerR: 110, flatR: 18, peak: 32 },
+    { id: 'hz_nw1', x: -620, z: -430, outerR: 115, flatR: 20, peak: 28 },
+    { id: 'hz_n1', x: -140, z: -565, outerR: 120, flatR: 22, peak: 30 },
+    { id: 'hz_n2', x: 80, z: -565, outerR: 118, flatR: 22, peak: 28 },
+    { id: 'hz_n3', x: 245, z: -560, outerR: 110, flatR: 18, peak: 32 },
     { id: 'hz_n4', x: 680, z: -680, outerR: 115, flatR: 20, peak: 32 },
     { id: 'hz_e1', x: 1030, z: -245, outerR: 98, flatR: 16, peak: 26 },
-    { id: 'hz_se1', x: 760, z: 545, outerR: 95, flatR: 16, peak: 24 },
+    { id: 'hz_se1', x: 645, z: 565, outerR: 78, flatR: 14, peak: 24 },
     { id: 'hz_s1', x: 430, z: 525, outerR: 96, flatR: 16, peak: 24 },
     { id: 'hz_sw1', x: -260, z: 455, outerR: 102, flatR: 18, peak: 26 },
-    { id: 'hz_w1', x: -515, z: 240, outerR: 95, flatR: 16, peak: 24 },
-    { id: 'hz_w2', x: -405, z: -185, outerR: 92, flatR: 16, peak: 22 },
+    { id: 'hz_w1', x: -690, z: 215, outerR: 95, flatR: 16, peak: 24 },
+    { id: 'hz_w2', x: -695, z: -240, outerR: 92, flatR: 16, peak: 22 },
   ];
   const hillMatA = trackMat(new THREE.MeshStandardMaterial({ map: textures.grassMap, color: 0x456338, roughness: 0.96, metalness: 0 }));
   const hillMatB = trackMat(new THREE.MeshStandardMaterial({ map: textures.grassMap, color: 0x526e44, roughness: 0.96, metalness: 0 }));

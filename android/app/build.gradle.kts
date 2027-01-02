@@ -10,6 +10,14 @@ val keystoreProps = Properties()
 if (keystorePropsFile.exists()) {
     keystorePropsFile.inputStream().use { keystoreProps.load(it) }
 }
+val keystoreStorePath: String? = keystoreProps.getProperty("storeFile")?.trim()?.takeIf { it.isNotEmpty() }
+val hasValidReleaseKeystore =
+    keystorePropsFile.exists() &&
+        keystoreStorePath != null &&
+        rootProject.file(keystoreStorePath).isFile &&
+        !keystoreProps.getProperty("storePassword").isNullOrBlank() &&
+        !keystoreProps.getProperty("keyAlias").isNullOrBlank() &&
+        !keystoreProps.getProperty("keyPassword").isNullOrBlank()
 
 android {
     namespace = "com.abhishagaming.jharkhandlife"
@@ -26,9 +34,9 @@ android {
     }
 
     signingConfigs {
-        if (keystorePropsFile.exists()) {
+        if (hasValidReleaseKeystore && keystoreStorePath != null) {
             create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storeFile = rootProject.file(keystoreStorePath)
                 storePassword = keystoreProps.getProperty("storePassword")
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
@@ -44,7 +52,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            if (keystorePropsFile.exists()) {
+            if (hasValidReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
@@ -64,7 +72,19 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("html", "js", "css", "json", "png", "jpg", "svg", "woff2")
+        noCompress += listOf("html", "js", "css", "json", "webmanifest", "png", "jpg", "webp", "svg", "woff2", "mp3")
+    }
+
+    bundle {
+        language {
+            enableSplit = false
+        }
+        density {
+            enableSplit = true
+        }
+        abi {
+            enableSplit = true
+        }
     }
 
     packaging {

@@ -108,19 +108,20 @@ export function buildJharkhandLandmarks24(
 
   // ==================== 1. CONNECTING TERRAIN-CONFORMING HIGHWAY LINKS FOR ALL 14 NEW DISTRICTS ====================
   const hwGroup = makeChunk('hw_24_links', 1300, 180, 2600);
-  const forbiddenZones = [
-    { x: 2080, z: -760, r: 44 }, // Baba Baidyanath Dham white courtyard
-    { x: 822, z: -605, r: 58 },  // Hazaribagh Lake
-    { x: 1066, z: 58, r: 60 },   // Patratu Dam Reservoir
-    { x: 2420, z: -416, r: 74 }, // Massanjore Dam Reservoir
-    { x: 1880, z: 1020, r: 76 }, // Dimna Lake
-    { x: 940, z: 620, r: 28 },   // Jagannath Temple courtyard
+  const waterZones = [
+    { x: 822, z: -605, r: 56 },  // Hazaribagh Lake
+    { x: 1066, z: 58, r: 58 },   // Patratu Dam Reservoir
+    { x: 2420, z: -416, r: 72 }, // Massanjore Dam Reservoir
+    { x: 1880, z: 1020, r: 74 }, // Dimna Lake
   ];
-  const isBlockedRoadPoint = (x: number, z: number) =>
-    forbiddenZones.some((fz) => Math.hypot(x - fz.x, z - fz.z) < fz.r);
+  const isOverWater = (x: number, z: number) =>
+    waterZones.some((fz) => Math.hypot(x - fz.x, z - fz.z) < fz.r);
 
   const hwEdgeGeo = trackGeo(new THREE.BoxGeometry(11, 0.28, 1));
   const hwMarkGeo = trackGeo(new THREE.BoxGeometry(0.32, 0.31, 1));
+  const bridgeDeckGeo = trackGeo(new THREE.BoxGeometry(11.6, 0.9, 1));
+  const bridgeRailGeo = trackGeo(new THREE.BoxGeometry(0.55, 1.05, 1));
+  const bridgePierGeo = trackGeo(new THREE.BoxGeometry(1.4, 1, 1.4));
   for (const edge of ROAD_GRAPH_EDGES) {
     if (!NEW_HIGHWAY_NODE_IDS.has(edge.a.id) && !NEW_HIGHWAY_NODE_IDS.has(edge.b.id)) continue;
     const dx = edge.b.x - edge.a.x;
@@ -140,12 +141,11 @@ export function buildJharkhandLandmarks24(
       const z1 = edge.a.z + dz * t1;
       const mx = (x0 + x1) * 0.5;
       const mz = (z0 + z1) * 0.5;
-      // Skip segments cutting through temples or reservoirs
-      if (isBlockedRoadPoint(mx, mz)) continue;
+      const overWater = isOverWater(mx, mz);
 
-      const y0 = physics.groundHeightAt(x0, z0);
-      const y1 = physics.groundHeightAt(x1, z1);
-      const my = Math.max(0.06, (y0 + y1) * 0.5 + 0.06);
+      const y0 = overWater ? Math.max(2.6, physics.groundHeightAt(x0, z0)) : physics.groundHeightAt(x0, z0);
+      const y1 = overWater ? Math.max(2.6, physics.groundHeightAt(x1, z1)) : physics.groundHeightAt(x1, z1);
+      const my = overWater ? Math.max(2.65, (y0 + y1) * 0.5) : Math.max(0.06, (y0 + y1) * 0.5 + 0.06);
       const segLen = Math.hypot(x1 - x0, z1 - z0);
       const dy = y1 - y0;
       const slopeLen = Math.hypot(segLen, dy);
@@ -167,6 +167,34 @@ export function buildJharkhandLandmarks24(
       center.rotation.y = yaw;
       center.rotation.x = pitch;
       hwGroup.add(center);
+
+      if (overWater) {
+        const deck = new THREE.Mesh(bridgeDeckGeo, concreteMat);
+        deck.scale.set(1, 1, slopeLen + 0.8);
+        deck.position.set(mx, my - 0.52, mz);
+        deck.rotation.order = 'YXZ';
+        deck.rotation.y = yaw;
+        deck.rotation.x = pitch;
+        deck.receiveShadow = true;
+        hwGroup.add(deck);
+        for (const side of [-5.5, 5.5]) {
+          const rx = mx + Math.cos(yaw) * side;
+          const rz = mz - Math.sin(yaw) * side;
+          const rail = new THREE.Mesh(bridgeRailGeo, concreteMat);
+          rail.scale.set(1, 1, slopeLen + 0.6);
+          rail.position.set(rx, my + 0.45, rz);
+          rail.rotation.order = 'YXZ';
+          rail.rotation.y = yaw;
+          rail.rotation.x = pitch;
+          hwGroup.add(rail);
+        }
+        const pierH = Math.max(2.0, my + 1.8);
+        const pier = new THREE.Mesh(bridgePierGeo, concreteMat);
+        pier.scale.set(1, pierH, 1);
+        pier.position.set(mx, my - 0.52 - pierH * 0.5, mz);
+        hwGroup.add(pier);
+        physics.addFloor(`hw24_bridge_${edge.a.id}_${edge.b.id}_${s}`, mx, mz, 12.2, Math.max(12, segLen + 2), my + 0.14, 1.5);
+      }
     }
   }
 
@@ -808,7 +836,9 @@ export function buildJharkhandLandmarks24(
         for (let h = 0; h < 3; h++) {
           const hx = dist.x - 22 + h * 18;
           const hz = dist.z + baseZOff + (h % 2) * 8;
-          if (isBlockedRoadPoint(hx, hz)) continue;
+          const inTemple =
+            Math.hypot(hx - 2080, hz + 760) < 44 || Math.hypot(hx - 940, hz - 620) < 28;
+          if (isOverWater(hx, hz) || inTemple) continue;
           if (Math.hypot(hx - dist.spawnX, hz - dist.spawnZ) < 16) continue;
           const hy = physics.groundHeightAt(hx, hz);
           const wallMat = trackMat(

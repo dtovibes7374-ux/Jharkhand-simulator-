@@ -46,6 +46,11 @@ import { buildChatraDistrict, type ChatraBuildResult } from './city/ChatraBuilde
 import { buildPalamuNetarhatWorld, type PalamuNetarhatResult } from './city/PalamuNetarhatBuilder';
 import { buildJharkhandWorld, type JharkhandWorldResult } from './world/JharkhandWorldBuilder';
 import { buildJharkhandLandmarks24, type Landmarks24Result } from './world/JharkhandLandmarks24';
+import { buildDistrictMap, type DistrictBuildResult } from './districts/DistrictMapGenerator';
+import { PALAMU_DISTRICT_CONFIG } from './districts/configs/palamuDistrictConfig';
+import { RANCHI_DISTRICT_CONFIG } from './districts/configs/ranchiDistrictConfig';
+import { GARHWA_DISTRICT_CONFIG } from './districts/configs/garhwaDistrictConfig';
+import { CHATRA_DISTRICT_CONFIG } from './districts/configs/chatraDistrictConfig';
 import {
   createSkyAndAtmosphere,
   createTireDustSystem,
@@ -206,6 +211,10 @@ export class GameEngine {
   private jharkhandWorld: JharkhandWorldResult;
   private palashpur: PalashpurPrototypeResult;
   private landmarks24: Landmarks24Result;
+  private palamuDistrict: DistrictBuildResult;
+  private ranchiDistrict: DistrictBuildResult;
+  private garhwaDistrict: DistrictBuildResult;
+  private chatraDistrict: DistrictBuildResult;
   private skySystem: SkySystem;
   private shaderWater: RealisticWaterShader;
   private koelShaderMesh: THREE.Mesh;
@@ -403,6 +412,38 @@ export class GameEngine {
     this.scene.add(this.palashpur.group);
     this.landmarks24 = buildJharkhandLandmarks24(this.textures, this.physics, maxAniso);
     this.scene.add(this.landmarks24.group);
+    this.palamuDistrict = buildDistrictMap(
+      PALAMU_DISTRICT_CONFIG,
+      this.textures,
+      this.physics,
+      maxAniso,
+      this.city.streetLampBulbs
+    );
+    this.scene.add(this.palamuDistrict.group);
+    this.ranchiDistrict = buildDistrictMap(
+      RANCHI_DISTRICT_CONFIG,
+      this.textures,
+      this.physics,
+      maxAniso,
+      this.city.streetLampBulbs
+    );
+    this.scene.add(this.ranchiDistrict.group);
+    this.garhwaDistrict = buildDistrictMap(
+      GARHWA_DISTRICT_CONFIG,
+      this.textures,
+      this.physics,
+      maxAniso,
+      this.city.streetLampBulbs
+    );
+    this.scene.add(this.garhwaDistrict.group);
+    this.chatraDistrict = buildDistrictMap(
+      CHATRA_DISTRICT_CONFIG,
+      this.textures,
+      this.physics,
+      maxAniso,
+      this.city.streetLampBulbs
+    );
+    this.scene.add(this.chatraDistrict.group);
 
     // Phase 1 & 2 AAA Visual & Racing Systems
     this.skySystem = createSkyAndAtmosphere();
@@ -2469,6 +2510,22 @@ export class GameEngine {
       const dist = Math.hypot(focusX - ch.cx, focusZ - ch.cz);
       ch.group.visible = dist < this.chunkViewDist + ch.radius;
     }
+    for (const ch of this.palamuDistrict.chunks) {
+      const dist = Math.hypot(focusX - ch.cx, focusZ - ch.cz);
+      ch.group.visible = dist < this.chunkViewDist + ch.radius;
+    }
+    for (const ch of this.ranchiDistrict.chunks) {
+      const dist = Math.hypot(focusX - ch.cx, focusZ - ch.cz);
+      ch.group.visible = dist < this.chunkViewDist + ch.radius;
+    }
+    for (const ch of this.garhwaDistrict.chunks) {
+      const dist = Math.hypot(focusX - ch.cx, focusZ - ch.cz);
+      ch.group.visible = dist < this.chunkViewDist + ch.radius;
+    }
+    for (const ch of this.chatraDistrict.chunks) {
+      const dist = Math.hypot(focusX - ch.cx, focusZ - ch.cz);
+      ch.group.visible = dist < this.chunkViewDist + ch.radius;
+    }
     this.stadium.group.visible =
       Math.hypot(focusX - this.stadium.cx, focusZ - this.stadium.cz) < this.chunkViewDist + this.stadium.radius;
 
@@ -4089,6 +4146,10 @@ export class GameEngine {
     this.jharkhandWorld.dispose();
     this.palashpur.dispose();
     this.landmarks24.dispose();
+    this.palamuDistrict.dispose();
+    this.ranchiDistrict.dispose();
+    this.garhwaDistrict.dispose();
+    this.chatraDistrict.dispose();
     this.skySystem.dispose();
     this.koelShaderMesh.geometry.dispose();
     this.shaderWater.dispose();

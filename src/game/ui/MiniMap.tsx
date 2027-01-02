@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, Minus, Navigation, Plus, Route, X } from 'lucide-react';
 import { EW_ROADS, LANDMARKS, NS_ROADS, type LandmarkDef } from '../city/CityData';
 import { JHARKHAND_DISTRICTS_24, type JharkhandDistrictDef } from '../city/Districts24';
+import { getDistrictConfigById, getDistrictSummaryStats } from '../districts/DistrictRegistry';
 import {
   buildTurnByTurnSteps,
   findAlternativeRoadPath,
@@ -392,8 +393,8 @@ export function FullMapModal() {
   if (overlay !== 'map') return null;
 
   const bounds: Record<typeof regionView, [number, number, number, number]> = {
-    all: [-460, 2820, -1080, 1480],
-    palamu: [-380, 420, -240, 840],
+    all: [-660, 2820, -1080, 1480],
+    palamu: [-620, 420, -460, 840],
     ranchi: [460, 1620, 20, 1280],
     east: [1380, 2780, -1040, -140],
     north: [260, 1780, -960, 240],
@@ -655,6 +656,22 @@ export function FullMapModal() {
 
       {mapTab === 'districts' ? (
         <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#121a22]">
+          {(() => {
+            const stats = getDistrictSummaryStats();
+            return (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="text-amber-100 font-bold">
+                  District Registry: <span className="text-emerald-300">{stats.complete} Complete</span> ·{' '}
+                  <span className="text-cyan-300">{stats.foundation} Foundation</span> ·{' '}
+                  <span className="text-slate-300">{stats.stub} Pending</span> ({stats.total} total) ·{' '}
+                  <span className="text-amber-300">{stats.totalHouses} numbered plots</span>
+                </div>
+                <div className="text-[10px] text-slate-300">
+                  Source: OpenStreetMap geographic reference + procedural settlements (not exact real houses).
+                </div>
+              </div>
+            );
+          })()}
           <div className="flex flex-wrap gap-1.5">
             {divisions.map((div) => (
               <button
@@ -672,6 +689,21 @@ export function FullMapModal() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {filteredDistricts.map((d) => {
               const distKm = (Math.hypot(d.x - liveTelemetry.playerX, d.z - liveTelemetry.playerZ) / 1000).toFixed(2);
+              const cfg = getDistrictConfigById(d.id);
+              const statusLabel =
+                cfg?.status === 'complete'
+                  ? 'COMPLETE'
+                  : cfg?.status === 'foundation'
+                    ? 'FOUNDATION'
+                    : 'PENDING';
+              const statusCls =
+                cfg?.status === 'complete'
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+                  : cfg?.status === 'foundation'
+                    ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40'
+                    : 'bg-white/10 text-slate-300 border-white/15';
+              const doneChecks = cfg ? cfg.checklist.filter((c) => c.done).length : 0;
+              const totalChecks = cfg ? cfg.checklist.length : 0;
               return (
                 <div key={d.id} className="rounded-xl border border-white/10 bg-white/5 p-3 flex flex-col justify-between gap-2">
                   <div>
@@ -680,15 +712,28 @@ export function FullMapModal() {
                         <div className="text-sm font-black text-white">{d.name}</div>
                         <div className="font-hindi text-[11px] text-amber-300">{d.hindiName}</div>
                       </div>
-                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-bold text-slate-200">
-                        {distKm} km
-                      </span>
+                      <div className="flex flex-col items-end gap-1">
+                        <span className={`rounded border px-1.5 py-0.5 text-[9px] font-black tracking-wide ${statusCls}`}>
+                          {statusLabel}
+                        </span>
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-bold text-slate-200">
+                          {distKm} km
+                        </span>
+                      </div>
                     </div>
-                    <div className="text-[10px] text-cyan-300 font-semibold mt-0.5">{d.division} Division</div>
+                    <div className="text-[10px] text-cyan-300 font-semibold mt-0.5">
+                      {d.division} Division · {doneChecks}/{totalChecks} checks
+                      {cfg && cfg.houses.length > 0 ? ` · ${cfg.houses.length} numbered plots` : ''}
+                    </div>
                     <p className="text-[11px] text-slate-300 mt-1 leading-snug">{d.description}</p>
                     <div className="text-[10px] text-slate-400 mt-1">
                       {d.landmarks.slice(0, 3).join(' · ')}
                     </div>
+                    {cfg && cfg.attribution && (
+                      <div className="text-[9px] text-slate-400 mt-1">
+                        Ref: {cfg.attribution.refLat.toFixed(3)}°N, {cfg.attribution.refLng.toFixed(3)}°E ({cfg.attribution.referenceSource})
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     <button

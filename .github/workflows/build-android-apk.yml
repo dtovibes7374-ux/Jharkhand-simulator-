@@ -138,17 +138,26 @@ jobs:
         env:
           IS_SIGNED: ${{ steps.keystore.outputs.signed }}
         run: |
-          test -s android/app/build/outputs/apk/debug/app-debug.apk
-          ls -lh android/app/build/outputs/apk/debug/app-debug.apk
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BT_DIR="$SDK_DIR/build-tools/34.0.0"
+
+          DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$DEBUG_APK"
+          ls -lh "$DEBUG_APK"
+          "$BT_DIR/apksigner" verify --verbose "$DEBUG_APK"
+          "$BT_DIR/aapt" dump badging "$DEBUG_APK" | head -n 5
 
           AAB_FILE="$(find android/app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' -type f | head -n 1)"
           test -n "$AAB_FILE" && test -s "$AAB_FILE"
           ls -lh "$AAB_FILE"
+          unzip -t -q "$AAB_FILE"
 
           if [ "$IS_SIGNED" = "true" ]; then
             APK_REL="$(find android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f | head -n 1)"
             test -n "$APK_REL" && test -s "$APK_REL"
             ls -lh "$APK_REL"
+            "$BT_DIR/apksigner" verify --verbose "$APK_REL"
+            "$BT_DIR/aapt" dump badging "$APK_REL" | head -n 5
           fi
 
       - name: Upload Debug APK (ready to install on phone)

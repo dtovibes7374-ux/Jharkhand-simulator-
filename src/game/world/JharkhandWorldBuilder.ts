@@ -754,12 +754,12 @@ export function buildJharkhandWorld(
     lampSpacing: 34,
   });
 
-  // Bypass Baba Baidyanath Dham white courtyard cleanly via south Temple Chowk (2080, -708)
+  // Bypass Baba Baidyanath Dham white courtyard cleanly via south Temple Chowk (2080, -698)
   buildSplineHighway(hwGroup, physics, [
     [1685, -640],
     [1830, -680],
-    [1980, -706],
-    [2080, -708],
+    [1980, -700],
+    [2080, -698],
     [2190, -650],
     [2315, -455],
     [2430, -252],
@@ -777,7 +777,7 @@ export function buildJharkhandWorld(
   addJunctionChowk(hwGroup, 920, -480, 15, 'HAZARIBAGH CHOWK', 'हजारीबाग चौक');
   addJunctionChowk(hwGroup, 1060, 620, 16, 'RANCHI JUNCTION', 'राँची जंक्शन चौक');
   addJunctionChowk(hwGroup, 1280, 620, 15, 'TAMAR CHOWK', 'तमाड़ चौक · NH-33');
-  addJunctionChowk(hwGroup, 2080, -708, 14, 'BABA DHAM CHOWK', 'बाबा धाम प्रवेश चौक');
+  addJunctionChowk(hwGroup, 2080, -698, 14, 'BABA DHAM CHOWK', 'बाबा धाम प्रवेश चौक');
 
   addTerrainRoad(hwGroup, [[560, -165], [920, -445]], 11);
   addHighwayGantry(hwGroup, 900, -360, 'HAZARIBAGH · NH-33', 'हजारीबाग सुरंग एवं पहाड़ी मार्ग', 0.16, '#0f766e', 16.5);

@@ -21,8 +21,8 @@ def sync_web_bundle() -> None:
         shutil.rmtree(WWW_DIR)
     WWW_DIR.mkdir(parents=True, exist_ok=True)
     for item in DIST_DIR.iterdir():
-        # Do not bundle downloadable ZIP files recursively inside the APK assets!
-        if item.name == "downloads":
+        # Do not bundle downloadable ZIP files, unused src/ copies, or web service worker scripts inside the APK assets.
+        if item.name in ("downloads", "src", "sw.js") or item.name.startswith("workbox-"):
             continue
         dest = WWW_DIR / item.name
         if item.is_dir():
@@ -41,7 +41,11 @@ def sync_web_bundle() -> None:
         )
     if not (WWW_DIR / "assets").is_dir():
         raise SystemExit(f"Missing assets/ directory in {WWW_DIR}.")
-    print(f"Synced & verified dist/ -> {WWW_DIR.relative_to(ROOT)}")
+    music_dir = WWW_DIR / "audio" / "story" / "music"
+    mp3_count = len(list(music_dir.glob("*.mp3"))) if music_dir.is_dir() else 0
+    if mp3_count < 6:
+        raise SystemExit(f"Expected >= 6 story MP3 files in {music_dir}, found {mp3_count}.")
+    print(f"Synced & verified dist/ -> {WWW_DIR.relative_to(ROOT)} ({mp3_count} story MP3s bundled)")
 
 
 def create_zip() -> None:

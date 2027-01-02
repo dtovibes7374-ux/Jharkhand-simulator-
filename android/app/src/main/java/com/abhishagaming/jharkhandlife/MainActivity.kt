@@ -12,12 +12,14 @@ import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.Toast
@@ -34,10 +36,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var splashContainer: FrameLayout
     private lateinit var splashProgress: ProgressBar
     private var lastBackPressMs = 0L
+    private var splashDismissed = false
 
     companion object {
         private const val GAME_URL = "https://appassets.androidplatform.net/assets/www/index.html"
         private const val EXIT_DOUBLE_TAP_MS = 2000L
+        private const val SPLASH_FALLBACK_MS = 8000L
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -107,11 +111,14 @@ class MainActivity : AppCompatActivity() {
                         v: WebView?,
                         request: WebResourceRequest
                     ): Boolean {
-                        val handled = openExternalIfNeeded(request.url)
-                        v?.destroy()
-                        return handled
+                        return try {
+                            openExternalIfNeeded(request.url)
+                        } finally {
+                            v?.destroy()
+                        }
                     }
                 }
+                tempWebView.postDelayed({ runCatching { tempWebView.destroy() } }, 5000L)
                 transport.webView = tempWebView
                 resultMsg.sendToTarget()
                 return true
@@ -135,22 +142,47 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                splashContainer.animate()
-                    .alpha(0f)
-                    .setDuration(420)
-                    .withEndAction { splashContainer.visibility = View.GONE }
-                    .start()
+                dismissSplash()
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?
+            ): Boolean {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isFinishing && !isDestroyed) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Graphics memory reset — reloading JHARKHAND LIFE...",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    recreate()
+                    return true
+                }
+                return super.onRenderProcessGone(view, detail)
             }
         }
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
+            splashDismissed = true
             splashContainer.visibility = View.GONE
         } else {
             webView.loadUrl(GAME_URL)
+            // Guarantee splash never gets permanently stuck on slow devices.
+            webView.postDelayed({ dismissSplash() }, SPLASH_FALLBACK_MS)
         }
 
         setupBackNavigation()
+    }
+
+    private fun dismissSplash() {
+        if (splashDismissed || isFinishing || isDestroyed) return
+        splashDismissed = true
+        splashContainer.animate()
+            .alpha(0f)
+            .setDuration(420)
+            .withEndAction { splashContainer.visibility = View.GONE }
+            .start()
     }
 
     private fun openExternalIfNeeded(uri: Uri?): Boolean {
@@ -200,6 +232,7 @@ class MainActivity : AppCompatActivity() {
                 webView.evaluateJavascript(
                     "(window.__jharkhandHandleBackButton ? window.__jharkhandHandleBackButton() : false)"
                 ) { result ->
+                    if (isFinishing || isDestroyed) return@evaluateJavascript
                     if (result == "true") {
                         return@evaluateJavascript
                     }
@@ -255,6 +288,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.stopLoading()
         webView.destroy()
         super.onDestroy()
     }

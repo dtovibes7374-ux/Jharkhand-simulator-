@@ -3,7 +3,15 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 
-// Register service worker for offline caching and auto-updates.
-registerSW({ immediate: true });
+// Register service worker for web/PWA offline caching; skip inside the offline native Android WebView
+// where all game assets are already bundled inside the APK (avoids duplicate cache & stale asset overrides).
+const isNativeAndroidWebView =
+  typeof window !== 'undefined' &&
+  (Boolean((window as unknown as { JharkhandAndroid?: unknown }).JharkhandAndroid) ||
+    window.location.hostname === 'appassets.androidplatform.net');
+
+if (!isNativeAndroidWebView) {
+  registerSW({ immediate: true });
+}
 
 createRoot(document.getElementById('root')!).render(<App />);
