@@ -17,6 +17,13 @@ import {
 import { PhysicsWorld } from '../PhysicsWorld';
 import { createSignboardTexture, type ProceduralTexturePack } from '../textures';
 import { buildMedininagarLandmarks } from './MedininagarReconstruction';
+import { buildDaltonganjCityCore } from './DaltonganjCityCore';
+import { buildRedmaCity } from './RedmaCityBuilder';
+import { buildSudnaCity } from './SudnaCityBuilder';
+import { buildBaralotaCity } from './BaralotaCityBuilder';
+import { buildChiyankiCity } from './ChiyankiCityBuilder';
+import { buildJamuneRajwadihCity } from './JamuneRajwadihBuilder';
+import { ROAD_GRAPH_EDGES } from './RoadGraph';
 import { buildPromotionPosters } from '../world/PromotionPosters';
 
 export interface TrafficLightNode {
@@ -88,16 +95,16 @@ export function buildDaltonganjCity(
   terrain.receiveShadow = true;
   group.add(terrain);
 
-  // Farmland patches in outskirts
+  // Farmland patches in rural outskirts east of Redma (clear of residential zones)
   const farmGeo = trackGeo(new THREE.PlaneGeometry(24, 34));
-  const farmColors = [0x6e853c, 0x899142, 0x566e31, 0xa89252];
+  const farmColors = [0x6e7342, 0x8d824b, 0x5c6639, 0x9b8252];
   for (let i = 0; i < 6; i++) {
     const fMat = trackMat(
       new THREE.MeshStandardMaterial({ color: farmColors[i % farmColors.length], roughness: 0.98 })
     );
     const fm = new THREE.Mesh(farmGeo, fMat);
     fm.rotation.x = -Math.PI / 2;
-    fm.position.set(224 + (i % 2) * 28, -0.01, -90 + Math.floor(i / 2) * 58);
+    fm.position.set(342 + (i % 2) * 32, -0.01, -110 + Math.floor(i / 2) * 58);
     fm.receiveShadow = true;
     group.add(fm);
   }
@@ -694,6 +701,60 @@ export function buildDaltonganjCity(
   group.add(medininagarLandmarks.group);
   disposables.push(medininagarLandmarks);
 
+  const daltonganjCore = buildDaltonganjCityCore(
+    textures,
+    physics,
+    maxAnisotropy,
+    streetLampBulbs
+  );
+  group.add(daltonganjCore.group);
+  disposables.push(daltonganjCore);
+
+  const redmaCity = buildRedmaCity(
+    textures,
+    physics,
+    maxAnisotropy,
+    streetLampBulbs
+  );
+  group.add(redmaCity.group);
+  disposables.push(redmaCity);
+
+  const sudnaCity = buildSudnaCity(
+    textures,
+    physics,
+    maxAnisotropy,
+    streetLampBulbs
+  );
+  group.add(sudnaCity.group);
+  disposables.push(sudnaCity);
+
+  const baralotaCity = buildBaralotaCity(
+    textures,
+    physics,
+    maxAnisotropy,
+    streetLampBulbs
+  );
+  group.add(baralotaCity.group);
+  disposables.push(baralotaCity);
+
+  const chiyankiCity = buildChiyankiCity(
+    textures,
+    physics,
+    maxAnisotropy,
+    streetLampBulbs
+  );
+  group.add(chiyankiCity.group);
+  disposables.push(chiyankiCity);
+
+  const jamuneRajwadihCity = buildJamuneRajwadihCity(
+    textures,
+    physics,
+    maxAnisotropy,
+    streetLampBulbs
+  );
+  group.add(jamuneRajwadihCity.group);
+  disposables.push(jamuneRajwadihCity);
+
   buildPromotionPosters(group, physics, maxAnisotropy, disposables);
 
   const poleMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.65 }));
@@ -752,13 +813,38 @@ export function buildDaltonganjCity(
     group.add(new THREE.Line(trackGeo(new THREE.BufferGeometry().setFromPoints(pts)), wireMat));
   }
 
-  // 9. Rich Jharkhand Greenery (Instanced Neem/Sal Trees + Palm Trees + Flowering Bushes)
+  // 9. Rich Jharkhand Greenery (Self-validated against RoadGraph & CITY_BUILDINGS — zero road/building hits)
+  const distToRoadEdge = (px: number, pz: number, ax: number, az: number, bx: number, bz: number) => {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const l2 = dx * dx + dz * dz;
+    if (l2 < 1e-6) return Math.hypot(px - ax, pz - az);
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
+    return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+  };
+  const isValidTreeSpot = (tx: number, tz: number, roadClearance = 8.4): boolean => {
+    if (tx < -145 && tx > -224) return false; // Riverbank & bridge channel
+    if (tx >= 196 && tx <= 300 && tz >= -220 && tz <= 168) return false; // Redma City zones
+    if (tx >= -172 && tx <= 340 && tz >= -465 && tz <= -258) return false; // Sudna, Shantipuri, Market & Baralota zones
+    if (tx >= 350 && tx <= 750 && tz >= -775 && tz <= -435) return false; // Baralota North/South, GLA College, Prof Colony, Hanuma Nagar, Pokhraha Khurd & Jonr
+    if (tx >= 210 && tx <= 466 && tz >= 238 && tz <= 410) return false; // Chiyanki Village, NH-75, Hill Park & Chiyanki Pahad
+    if (tx >= 530 && tx <= 780 && tz >= 236 && tz <= 420) return false; // Jamune & Rajwadih Village World (Update 07)
+    if (Math.abs(tx - PETROL_PUMP_ZONE.x) < 16 && Math.abs(tz - PETROL_PUMP_ZONE.z) < 16) return false;
+    for (const b of CITY_BUILDINGS) {
+      if (Math.abs(tx - b.x) < b.w * 0.5 + 2.4 && Math.abs(tz - b.z) < b.d * 0.5 + 2.4) return false;
+    }
+    for (const e of ROAD_GRAPH_EDGES) {
+      if (distToRoadEdge(tx, tz, e.a.x, e.a.z, e.b.x, e.b.z) < roadClearance) return false;
+    }
+    return true;
+  };
+
   const treeSpots: [number, number][] = [];
   for (const rz of [-120, -70, 0, 70, 120]) {
     for (let x = -134; x <= 146; x += 26) {
       if (NS_ROADS.some((nx) => Math.abs(x - nx) < 14)) continue;
-      if (Math.abs(x - PETROL_PUMP_ZONE.x) < 15 && Math.abs(rz - -70) < 14) continue;
-      treeSpots.push([x, rz + ROAD_WIDTH * 0.5 + 4.4]);
+      const tz = rz + ROAD_WIDTH * 0.5 + 4.4;
+      if (isValidTreeSpot(x, tz, 8.2)) treeSpots.push([x, tz]);
     }
   }
   for (let i = 0; i < 65; i++) {
@@ -766,13 +852,12 @@ export function buildDaltonganjCity(
     const dist = 205 + (i % 5) * 18;
     const tx = Math.cos(angle) * dist;
     const tz = Math.sin(angle) * dist;
-    if (tx < -145 && tx > -250) continue;
     if (Math.abs(tz) < 14 && tx < -120) continue;
-    treeSpots.push([tx, tz]);
+    if (isValidTreeSpot(tx, tz, 9.0)) treeSpots.push([tx, tz]);
   }
-  // Avenue trees flanking personal house avenue
+  // Avenue trees flanking personal house avenue (skips Betla Highway crossing at x=0)
   for (let x = -60; x <= 110; x += 28) {
-    treeSpots.push([x, 174]);
+    if (isValidTreeSpot(x, 174, 9.5)) treeSpots.push([x, 174]);
   }
 
   const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.34, 3.6, 8));
@@ -800,10 +885,10 @@ export function buildDaltonganjCity(
   const instBranches = new THREE.InstancedMesh(branchGeo, trunkMat, treeSpots.length * 2);
   const instLeaves = new THREE.InstancedMesh(leafCardGeo, leafCardMat, treeSpots.length * leafCardsPerTree);
   const treeColors = [
-    new THREE.Color(0x5a8c3c),
-    new THREE.Color(0x4a7b32),
-    new THREE.Color(0x699a44),
-    new THREE.Color(0x3f6e2d),
+    new THREE.Color(0x4b6336),
+    new THREE.Color(0x3f542d),
+    new THREE.Color(0x596b3d),
+    new THREE.Color(0x364a28),
   ];
 
   treeSpots.forEach(([tx, tz], i) => {
@@ -869,11 +954,11 @@ export function buildDaltonganjCity(
   const palmSegGeo = trackGeo(new THREE.BoxGeometry(1.55, 0.08, 0.62));
   const palmLeafMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x2f7d38,
+      color: 0x3e5c30,
       map: textures.leafClusterMap,
       alphaTest: 0.25,
       side: THREE.DoubleSide,
-      roughness: 0.78,
+      roughness: 0.84,
     })
   );
   for (const [px, pz] of palmSpots) {
@@ -903,7 +988,7 @@ export function buildDaltonganjCity(
 
   // Flowering bushes & shrubs near chowk and residential roads
   const bushGeo = trackGeo(new THREE.DodecahedronGeometry(0.85, 0));
-  const bushMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b7a38, roughness: 0.9 }));
+  const bushMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x465c34, roughness: 0.94 }));
   const flowerColors = [0xf43f5e, 0xfbbf24, 0xfb923c, 0xc084fc];
   const flowerGeo = trackGeo(new THREE.SphereGeometry(0.18, 6, 6));
   const bushSpots: [number, number][] = [

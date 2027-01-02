@@ -157,9 +157,9 @@ export function buildChatraDistrict(
   for (const x of cxList) addRoad(x, -65, x, 65, 13);
   for (const z of czList) addRoad(440, z, 560, z, 13);
 
-  // Branch roads to all 4 Chatra tourist spots + expansion pin
-  addRoad(560, -65, ITKHORI_TEMPLE_ZONE.x, ITKHORI_TEMPLE_ZONE.z + 18, 11);
-  addRoad(390, 0, KOLHUA_HILL_ZONE.x, -92, 10);
+  // Branch roads stop cleanly at temple approach plazas & foothill Dwar (NEVER cutting into temples!)
+  addRoad(560, -65, 560, -140, 11); // stops south of Itkhori temple compound (z=-149)
+  addRoad(390, 0, KOLHUA_HILL_ZONE.x, -118, 10); // stops at Maa Kauleshwari Dwar base plaza
   addRoad(560, -60, TAMASIN_WATERFALL_ZONE.x - 16, TAMASIN_WATERFALL_ZONE.z, 10, true);
   addRoad(560, 65, 595, 92, 10);
   addRoad(595, 92, MALUDAH_WATERFALL_ZONE.x - 14, MALUDAH_WATERFALL_ZONE.z - 4, 8.5, true);
@@ -220,51 +220,103 @@ export function buildChatraDistrict(
   group.add(cIsland, cPillar, cTop);
   physics.addBox('chatra_island', 500, 0, 5.2, 5.2, 4.5);
 
-  // 3. A. MAA BHADRAKALI TEMPLE, ITKHORI (560, -165)
+  // 3. A. MAA BHADRAKALI TEMPLE, ITKHORI (560, -165) — grounded compound with yellow-and-white perimeter wall (inspired by ref photo!)
+  const wallYellowMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.85 }));
+  const wallWhiteMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf5f5f0, roughness: 0.82 }));
+  const foliageGreenMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b6e2f, roughness: 0.9 }));
+  const barkMat = trackMat(new THREE.MeshStandardMaterial({ map: textures.barkMap, roughness: 0.95 }));
+
   const buildTemple = (tx: number, tz: number, ty: number, title: string, hindi: string, scale = 1) => {
     const tg = new THREE.Group();
     tg.position.set(tx, ty, tz);
     tg.scale.setScalar(scale);
 
-    // Courtyard paved plinth
-    const court = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(36, 0.35, 32)), templeStoneMat);
-    court.position.y = 0.15;
+    // Outer raised earthen-and-stone compound terrace (embeds down into hillside so zero floating corners!)
+    const foundation = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(36, 4.2, 32)), templeStoneMat);
+    foundation.position.y = -1.95;
+    foundation.receiveShadow = true;
+    tg.add(foundation);
+
+    const court = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(34, 0.22, 30)), trackMat(new THREE.MeshStandardMaterial({ color: 0xe6d5b8, roughness: 0.9 })));
+    court.position.y = 0.22;
     court.receiveShadow = true;
     tg.add(court);
+
+    // Inner stone pedestrian pathway from south entrance gate to sanctum steps
+    const path = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.4, 0.08, 13.5)), trackMat(new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.88 })));
+    path.position.set(0, 0.36, 8.2);
+    path.receiveShadow = true;
+    tg.add(path);
+
+    // Complete yellow-and-white painted boundary wall with open south pedestrian gate
+    const addCompWall = (bx: number, bz: number, bw: number, bd: number, cid: string) => {
+      const lower = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bw, 1.85, bd)), wallYellowMat);
+      lower.position.set(bx, 1.15, bz);
+      lower.castShadow = true;
+      lower.receiveShadow = true;
+      const cap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bw + 0.12, 0.28, bd + 0.12)), wallWhiteMat);
+      cap.position.set(bx, 2.2, bz);
+      tg.add(lower, cap);
+      physics.addBox(cid, tx + bx * scale, tz + bz * scale, bw * scale, bd * scale, ty + 2.6);
+    };
+    addCompWall(0, -14.8, 34, 0.72, `temple_${tx}_wn`);
+    addCompWall(-16.8, 0, 0.72, 30, `temple_${tx}_ww`);
+    addCompWall(16.8, 0, 0.72, 30, `temple_${tx}_we`);
+    addCompWall(-10.8, 14.8, 12.2, 0.72, `temple_${tx}_wsl`);
+    addCompWall(10.8, 14.8, 12.2, 0.72, `temple_${tx}_wsr`);
+
+    // Corner masonry piers
+    for (const [cx, cz] of [[-16.8, -14.8], [16.8, -14.8], [-16.8, 14.8], [16.8, 14.8]]) {
+      const pier = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 2.75, 1.15)), wallWhiteMat);
+      pier.position.set(cx, 1.48, cz);
+      tg.add(pier);
+    }
+
+    // Pedestrian bollards inside entrance (prevents vehicles from driving into temple!)
+    for (const bx of [-2.4, 0, 2.4]) {
+      const bol = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.22, 1.05, 8)), templeSaffronMat);
+      bol.position.set(bx, 0.78, 14.8);
+      tg.add(bol);
+    }
+    physics.addBox(`temple_${tx}_bollard`, tx, tz + 14.8 * scale, 6.2 * scale, 0.6 * scale, ty + 1.4);
 
     // Torana Entrance Gate
     for (const sx of [-4.5, 4.5]) {
       const gp = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 6.2, 1.1)), templeSaffronMat);
-      gp.position.set(sx, 3.1, 13.5);
+      gp.position.set(sx, 3.1, 14.8);
+      gp.castShadow = true;
       tg.add(gp);
     }
     const lintel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(11.4, 1.4, 1.5)), templeRedMat);
-    lintel.position.set(0, 6.6, 13.5);
+    lintel.position.set(0, 6.6, 14.8);
     const gateTex = createSignboardTexture(title, hindi, '#7c2d12', '#fef08a', '#fbbf24', maxAnisotropy);
     disposables.push(gateTex);
     const gateSign = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(9.6, 2.0, 0.25)),
       trackMat(new THREE.MeshStandardMaterial({ map: gateTex, roughness: 0.4 }))
     );
-    gateSign.position.set(0, 6.6, 14.35);
+    gateSign.position.set(0, 6.6, 15.65);
     tg.add(lintel, gateSign);
 
-    // Main Mandapa & Garbhagriha
-    const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(14, 1.1, 14)), templeStoneMat);
+    // Inner temple courtyard raised plinth + Main Mandapa & Garbhagriha
+    const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(14.6, 1.15, 14.6)), templeStoneMat);
     base.position.set(0, 0.85, -3);
+    base.receiveShadow = true;
     const hall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(11, 5.5, 11)), templeStoneMat);
-    hall.position.set(0, 4.0, -3);
+    hall.position.set(0, 4.05, -3);
     hall.castShadow = true;
     const door = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 3.8, 0.4)), woodMat);
-    door.position.set(0, 3.1, 2.55);
-    tg.add(base, hall, door);
+    door.position.set(0, 3.15, 2.55);
+    const steps = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.2, 0.65, 2.0)), templeStoneMat);
+    steps.position.set(0, 0.55, 5.1);
+    tg.add(base, hall, door, steps);
 
     // Tiered Shikhara Spire
     const tiers = [
-      { w: 9.2, h: 2.2, y: 7.7 },
-      { w: 7.0, h: 2.4, y: 9.8 },
-      { w: 4.8, h: 2.5, y: 12.1 },
-      { w: 2.6, h: 2.4, y: 14.4 },
+      { w: 9.2, h: 2.2, y: 7.75 },
+      { w: 7.0, h: 2.4, y: 9.85 },
+      { w: 4.8, h: 2.5, y: 12.15 },
+      { w: 2.6, h: 2.4, y: 14.45 },
     ];
     for (const tr of tiers) {
       const tMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(tr.w, tr.h, tr.w)), templeSaffronMat);
@@ -273,44 +325,106 @@ export function buildChatraDistrict(
       tg.add(tMesh);
     }
     const kalash = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(1.1, 2.6, 12)), goldMat);
-    kalash.position.set(0, 16.8, -3);
+    kalash.position.set(0, 16.85, -3);
     tg.add(kalash);
 
     // Sacred Saffron Flag
     const fPole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.06, 0.08, 4.2, 6)), goldMat);
-    fPole.position.set(0, 18.8, -3);
+    fPole.position.set(0, 18.85, -3);
     const flag = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.4, 1.1, 0.08)), templeRedMat);
-    flag.position.set(1.2, 20.2, -3);
+    flag.position.set(1.2, 20.25, -3);
     tg.add(fPole, flag);
 
-    // Perimeter low balustrade
-    for (const [bx, bz, bw, bd] of [[0, -15.5, 36, 0.7], [-17.6, 0, 0.7, 32], [17.6, 0, 0.7, 32]]) {
-      const wall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bw, 1.3, bd)), templeStoneMat);
-      wall.position.set(bx, 0.65, bz);
-      tg.add(wall);
+    // Courtyard sacred peepal/neem shade trees (matches real temple compound ref photo)
+    for (const [ctX, ctZ] of [[-12.2, 5.8], [12.0, 5.4]]) {
+      const trunk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.42, 4.2, 7)), barkMat);
+      trunk.position.set(ctX, 2.3, ctZ);
+      trunk.castShadow = true;
+      const crown1 = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(2.8, 1)), foliageGreenMat);
+      crown1.position.set(ctX, 5.4, ctZ);
+      crown1.scale.set(1.15, 0.85, 1.05);
+      crown1.castShadow = true;
+      tg.add(trunk, crown1);
     }
 
     group.add(tg);
-    physics.addBox(`temple_${tx}_${tz}`, tx, tz - 3 * scale, 11 * scale, 11 * scale, 12);
+    physics.addBox(`temple_${tx}_${tz}`, tx, tz - 3 * scale, 11 * scale, 11 * scale, ty + 12);
     return flag;
   };
 
+  const itkhoriBaseY = physics.groundHeightAt(ITKHORI_TEMPLE_ZONE.x, ITKHORI_TEMPLE_ZONE.z);
   const templeFlag = buildTemple(
     ITKHORI_TEMPLE_ZONE.x,
     ITKHORI_TEMPLE_ZONE.z,
-    0,
+    itkhoriBaseY,
     'MAA BHADRAKALI TEMPLE',
     'माँ भद्रकाली मंदिर · इटखोरी',
     1.0
   );
-  // Sacred pond beside Itkhori temple
-  const itPond = new THREE.Mesh(
-    trackGeo(new THREE.CircleGeometry(14, 24)),
-    trackMat(new THREE.MeshStandardMaterial({ map: textures.waterMap, color: 0x0e7490, roughness: 0.14, metalness: 0.35 }))
-  );
-  itPond.rotation.x = -Math.PI / 2;
-  itPond.position.set(ITKHORI_TEMPLE_ZONE.x - 32, 0.06, ITKHORI_TEMPLE_ZONE.z);
-  group.add(itPond);
+
+  // Sacred organic kidney-shaped Sarovar pond west of Itkhori temple (shifted to 524, -172 — ZERO roads cutting water!)
+  {
+    const px = 524;
+    const pz = -172;
+    const py = physics.groundHeightAt(px, pz);
+    const pg = new THREE.Group();
+    pg.position.set(px, py, pz);
+    const makeSarovarShape = (rx: number, rz: number) => {
+      const s = new THREE.Shape();
+      const n = 28;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const wob = 1.0 + 0.16 * Math.sin(a * 2 + 0.4) + 0.08 * Math.cos(a * 3 - 0.6);
+        const x = Math.cos(a) * rx * wob;
+        const y = Math.sin(a) * rz * wob;
+        if (i === 0) s.moveTo(x, y);
+        else s.lineTo(x, y);
+      }
+      s.closePath();
+      return s;
+    };
+    const grassBermGeo = trackGeo(new THREE.ExtrudeGeometry(makeSarovarShape(13.2, 11.4), { depth: 0.36, bevelEnabled: true, bevelThickness: 0.16, bevelSize: 0.9, bevelSegments: 2 }));
+    grassBermGeo.rotateX(-Math.PI / 2);
+    const grassBerm = new THREE.Mesh(grassBermGeo, trackMat(new THREE.MeshStandardMaterial({ map: textures.grassMap, color: 0x4b7734, roughness: 0.96 })));
+    grassBerm.position.y = -0.14;
+    grassBerm.receiveShadow = true;
+
+    const rimGeo = trackGeo(new THREE.ShapeGeometry(makeSarovarShape(11.6, 9.8), 26));
+    rimGeo.rotateX(-Math.PI / 2);
+    const rim = new THREE.Mesh(rimGeo, trackMat(new THREE.MeshStandardMaterial({ color: 0xb8b2a6, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
+    rim.position.y = 0.28;
+    rim.receiveShadow = true;
+
+    const siltGeo = trackGeo(new THREE.ShapeGeometry(makeSarovarShape(10.2, 8.5), 26));
+    siltGeo.rotateX(-Math.PI / 2);
+    const silt = new THREE.Mesh(siltGeo, trackMat(new THREE.MeshStandardMaterial({ color: 0x3b3528, roughness: 0.98 })));
+    silt.position.y = 0.31;
+
+    const waterGeo = trackGeo(new THREE.ShapeGeometry(makeSarovarShape(9.8, 8.1), 28));
+    waterGeo.rotateX(-Math.PI / 2);
+    const pondWater = new THREE.Mesh(waterGeo, trackMat(new THREE.MeshStandardMaterial({ map: textures.waterMap, color: 0x2a6660, roughness: 0.2, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+    pondWater.position.y = 0.36;
+
+    // East-facing stone ghat steps toward Maa Bhadrakali Temple
+    for (let i = 0; i < 4; i++) {
+      const ghat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.24, 6.2)), templeStoneMat);
+      ghat.position.set(11.2 - i * 0.72, 0.56 - i * 0.11, 0.2);
+      pg.add(ghat);
+    }
+    // Natural shoreline reed tufts
+    const reedGeo = trackGeo(new THREE.ConeGeometry(0.42, 1.3, 5));
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      if (Math.abs(Math.sin(a)) < 0.32 && Math.cos(a) > 0) continue; // keep ghat clear
+      const wob = 1.0 + 0.16 * Math.sin(a * 2 + 0.4) + 0.08 * Math.cos(a * 3 - 0.6);
+      const r = new THREE.Mesh(reedGeo, foliageGreenMat);
+      r.position.set(Math.cos(a) * 10.6 * wob, 0.68, -Math.sin(a) * 8.9 * wob);
+      pg.add(r);
+    }
+    pg.add(grassBerm, rim, silt, pondWater);
+    group.add(pg);
+    physics.addCircle('itkhori_sarovar', px, pz, 9.6, py + 0.8);
+  }
 
   // 4. B. MAA KAULESHWARI TEMPLE, KOLHUA HILL (390, -175) — real climbable hill geometry!
   const hillGeo = trackGeo(new THREE.PlaneGeometry(164, 164, 34, 34));
@@ -331,21 +445,25 @@ export function buildChatraDistrict(
   hillMesh.receiveShadow = true;
   group.add(hillMesh);
 
-  // Stepped stone path rising up the south slope of Kolhua Hill
-  for (let zOff = 74; zOff >= 18; zOff -= 4) {
+  // Terrain-conforming stone pilgrimage staircase rising from Maa Kauleshwari Dwar (z=-118) to temple gate (z=-161)
+  for (let zOff = 56; zOff >= 15; zOff -= 2.8) {
     const wx = KOLHUA_HILL_ZONE.x;
     const wz = KOLHUA_HILL_ZONE.z + zOff;
     const wy = physics.groundHeightAt(wx, wz);
-    const slab = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8.2, 0.4, 4.4)), dirtTrailMat);
-    slab.position.set(wx, wy + 0.06, wz);
+    const wyN = physics.groundHeightAt(wx, wz - 2.0);
+    const slope = Math.atan2(wyN - wy, 2.0);
+    const slab = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.8, 0.38, 3.2)), templeStoneMat);
+    slab.position.set(wx, wy + 0.08, wz);
+    slab.rotation.x = slope;
     slab.receiveShadow = true;
     group.add(slab);
   }
 
+  const kolhuaBaseY = physics.groundHeightAt(KOLHUA_HILL_ZONE.x, KOLHUA_HILL_ZONE.z);
   buildTemple(
     KOLHUA_HILL_ZONE.x,
     KOLHUA_HILL_ZONE.z,
-    18,
+    kolhuaBaseY,
     'MAA KAULESHWARI TEMPLE',
     'माँ कौलेश्वरी मंदिर · कोलुआ पहाड़',
     0.82
@@ -377,8 +495,10 @@ export function buildChatraDistrict(
     const rz = -235 + ((i * 131) % 470);
     if (Math.abs(rz) < 20 && rx < 440) continue; // keep highway clear
     if (rx > 345 && rx < 695 && rz > -160 && rz < 185) continue; // keep expanded Chatra town, colony, stadium, parks & station clear
-    if (Math.hypot(rx - ITKHORI_TEMPLE_ZONE.x, rz - ITKHORI_TEMPLE_ZONE.z) < 38) continue;
-    if (Math.hypot(rx - KOLHUA_HILL_ZONE.x, rz - KOLHUA_HILL_ZONE.z) < 34) continue;
+    if (Math.hypot(rx - ITKHORI_TEMPLE_ZONE.x, rz - ITKHORI_TEMPLE_ZONE.z) < 42) continue;
+    if (Math.hypot(rx - 524, rz - -172) < 22) continue; // keep Itkhori Sarovar pond clear
+    if (Math.hypot(rx - 485, rz - -212) < 32) continue; // keep Lakshmanpur Dam clear
+    if (Math.hypot(rx - KOLHUA_HILL_ZONE.x, rz - KOLHUA_HILL_ZONE.z) < 36) continue;
     if (Math.hypot(rx - TAMASIN_WATERFALL_ZONE.x, rz - TAMASIN_WATERFALL_ZONE.z) < 30) continue;
     if (Math.hypot(rx - MALUDAH_WATERFALL_ZONE.x, rz - MALUDAH_WATERFALL_ZONE.z) < 30) continue;
     if (Math.hypot(rx - KUNDA_PALACE_PIN.x, rz - KUNDA_PALACE_PIN.z) < 26) continue;

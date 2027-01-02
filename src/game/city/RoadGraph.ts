@@ -84,6 +84,45 @@ connect('east_showroom', 'east_120');
 connect('g_120_120', 'east_120');
 connect('east_120', 'south_east_turn');
 
+// ==================== DALTONGANJ CITY CORE: 6-SPOKE CHHAHMUHAN & NAMED ZONES ====================
+// g_0_-70 (Rajendra Prasad Chowk / Chhahmuhan) already connects 4 orthogonal roads:
+//   1. Kachahari Road (S)   -> g_0_0 (Redma Chowk)
+//   2. Jail Hata Road (N)   -> g_0_-120 (Nawatoli / Jailhata / Bypass)
+//   3. Hospital Road (W)    -> g_-70_-70 (Hospital Chowk corridor / Police Line / Bisfuta / Padwa)
+//   4. Engineering Road (E) -> g_70_-70 (Panchmuhan Chowk / Shopping Area / Veg Market)
+// Adding 2 distinct diagonal outgoing spokes so Chhahmuhan has EXACTLY 6 outgoing roads:
+//   5. DC Bungalow Road (NW)-> dto_dc_bungalow -> dto_shaheed_chowk -> Jailhata Bypass & Hospital Rd
+//   6. District School Rd (SE) -> dto_district_school -> Panchmuhan Chowk & Veg Market East
+addNode('dto_dc_bungalow', -32, -83);
+addNode('dto_shaheed_chowk', -62, -83);
+addNode('dto_jailhata_w', -62, -120);
+addNode('dto_district_school', 38, -60);
+addNode('dto_veg_market_e', 38, -48);
+addNode('dto_sabji_w', -70, -35);
+addNode('dto_sabji_mkt', -35, -35);
+addNode('dto_sabji_e', 0, -35);
+addNode('dto_police_line_w', -144, -70);
+addNode('dto_forest_col_w', 120, -42);
+
+connect('g_0_-70', 'dto_dc_bungalow');
+connect('dto_dc_bungalow', 'dto_shaheed_chowk');
+connect('dto_shaheed_chowk', 'dto_jailhata_w');
+connect('dto_jailhata_w', 'g_-70_-120');
+connect('dto_shaheed_chowk', 'g_-70_-70');
+
+connect('g_0_-70', 'dto_district_school');
+connect('dto_district_school', 'g_70_-70');
+connect('dto_district_school', 'dto_veg_market_e');
+
+connect('g_-70_-70', 'dto_sabji_w');
+connect('dto_sabji_w', 'dto_sabji_mkt');
+connect('dto_sabji_mkt', 'dto_sabji_e');
+connect('dto_sabji_e', 'g_0_0');
+
+connect('g_-120_-70', 'dto_police_line_w');
+connect('g_120_-70', 'dto_forest_col_w');
+connect('dto_forest_col_w', 'east_carwash');
+
 // Connected Palamu ↔ Chatra NH Highway corridor
 addNode('hw_palamu_exit', 235, 0);
 addNode('hw_forest_mid', 325, 0);
@@ -117,16 +156,18 @@ connect('ch_c_0', 'ch_e_0');
 connect('ch_w_s', 'ch_c_s');
 connect('ch_c_s', 'ch_e_s');
 
-// A. Maa Bhadrakali Temple, Itkhori road
+// A. Maa Bhadrakali Temple, Itkhori — road stops at south plaza (560,-138), NEVER cutting through temple or Sarovar pond
 addNode('itkhori_road', 560, -120);
-addNode('itkhori_gate', 560, -165);
+addNode('itkhori_gate', 560, -138);
+addNode('itkhori_e_bypass', 596, -165);
 connect('ch_e_n', 'itkhori_road');
 connect('itkhori_road', 'itkhori_gate');
+connect('itkhori_gate', 'itkhori_e_bypass');
 
-// B. Maa Kauleshwari Temple, Kolhua Hill mountain road
+// B. Maa Kauleshwari Temple, Kolhua Hill — road ends at Maa Kauleshwari Dwar base plaza (390,-118); pilgrimage steps climb to summit
 addNode('kolhua_base', 390, -82);
-addNode('kolhua_mid', 390, -125);
-addNode('kolhua_top', 390, -175);
+addNode('kolhua_mid', 390, -112);
+addNode('kolhua_top', 390, -122);
 connect('ch_w_n', 'kolhua_base');
 connect('hw_chatra_entry', 'kolhua_base');
 connect('kolhua_base', 'kolhua_mid');
@@ -188,7 +229,7 @@ addNode('netarhat_gate', 190, 412);
 addNode('netarhat_center', 190, 470);
 addNode('netarhat_wf', 132, 488);
 addNode('netarhat_view', 232, 492);
-addNode('netarhat_temple', 262, 442);
+addNode('netarhat_temple', 262, 464);
 
 connect('fort_courtyard', 'netarhat_approach');
 connect('netarhat_approach', 'netarhat_gate');
@@ -271,7 +312,6 @@ addNode('hz_lake', 920, -480);
 addNode('hz_hill', 1080, -560);
 connect('nh_ramgarh_jct', 'hz_jct');
 connect('patratu_west_shore', 'hz_jct');
-connect('itkhori_gate', 'hz_lake');
 connect('hz_jct', 'hz_lake');
 connect('hz_lake', 'hz_hill');
 
@@ -631,7 +671,7 @@ connect('grh_vlg_n1', 'grh_vlg_ne1');
 addNode('cht_pansalwa', 380, 0);
 addNode('cht_post_office', 440, -118);
 addNode('cht_court', 500, -118);
-addNode('cht_eco_park', 500, -165);
+addNode('cht_eco_park', 500, -138);
 addNode('cht_nilamber', 440, 122);
 addNode('cht_birsa', 500, 122);
 addNode('cht_mission', 560, 122);
@@ -685,10 +725,10 @@ addNode('blk_lawalong', 440, 225);
 connect('hw_forest_mid', 'blk_pratappur');
 connect('blk_pratappur', 'kolhua_mid');
 connect('blk_pratappur', 'blk_hunterganj');
-connect('kolhua_top', 'blk_hunterganj');
-connect('itkhori_gate', 'blk_itkhori');
+connect('kolhua_mid', 'cht_post_office');
+connect('itkhori_e_bypass', 'blk_itkhori');
+connect('blk_itkhori', 'hz_lake');
 connect('blk_itkhori', 'blk_mayurhand');
-connect('itkhori_gate', 'blk_kanhachatti');
 connect('blk_kanhachatti', 'blk_mayurhand');
 connect('blk_hunterganj', 'blk_kanhachatti');
 connect('cht_vinay_park', 'blk_gidhour');
@@ -706,14 +746,16 @@ connect('kunda_pin', 'blk_lawalong');
 addNode('wf_bichkiliya', 695, -20);
 addNode('wf_duari', 695, -100);
 addNode('wf_khaywa', 340, -195);
-addNode('dam_lakshmanpur', 485, -235);
+addNode('dam_lakshmanpur', 485, -242);
+addNode('dam_north_jct', 555, -242);
 connect('tamasin_view', 'wf_bichkiliya');
 connect('blk_gidhour', 'wf_duari');
 connect('wf_bichkiliya', 'wf_duari');
-connect('kolhua_top', 'wf_khaywa');
+connect('blk_pratappur', 'wf_khaywa');
 connect('blk_hunterganj', 'wf_khaywa');
 connect('blk_kanhachatti', 'dam_lakshmanpur');
-connect('itkhori_gate', 'dam_lakshmanpur');
+connect('dam_lakshmanpur', 'dam_north_jct');
+connect('dam_north_jct', 'blk_itkhori');
 
 // Rampur Gram — 42-House Playable Rural Village (x: 342..558, z: -414..-332)
 addNode('cht_vlg_gate', 480, -320);
@@ -740,6 +782,415 @@ connect('cht_vlg_e2', 'cht_vlg_ne2');
 connect('cht_vlg_nw1', 'cht_vlg_n1');
 connect('cht_vlg_n1', 'cht_vlg_ne1');
 connect('cht_vlg_ne1', 'cht_vlg_ne2');
+
+// ==================== UPDATE 02: REDMA CITY (NORTH + SOUTH + TOWN NO. TWO) ====================
+// SH-10 / NH-75 corridor runs eastward from Redma Chowk (g_0_0) -> east_0 (166,0) -> hw_palamu_exit (235,0) -> latehar_hw (295,0)
+// Zone A: Redma North (entry at red_n_e1 connected from hw_palamu_exit)
+addNode('red_n_e1', 235, -30);
+addNode('red_n_l1', 284, -30);
+addNode('red_n_l2_w', 235, -56);
+addNode('red_n_l2', 284, -56);
+addNode('red_n_l3_w', 235, -80);
+addNode('red_n_l3', 284, -80);
+addNode('red_n_top_w', 235, -96);
+addNode('red_n_top_e', 284, -96);
+addNode('red_vmart', 260, -14);
+addNode('red_ram_janki', 284, -14);
+
+connect('hw_palamu_exit', 'red_n_e1');
+connect('red_n_e1', 'red_n_l1');
+connect('red_n_e1', 'red_n_l2_w');
+connect('red_n_l2_w', 'red_n_l2');
+connect('red_n_l2_w', 'red_n_l3_w');
+connect('red_n_l3_w', 'red_n_l3');
+connect('red_n_l3_w', 'red_n_top_w');
+connect('red_n_top_w', 'red_n_top_e');
+connect('red_n_l1', 'red_n_l2');
+connect('red_n_l2', 'red_n_l3');
+connect('red_n_l3', 'red_n_top_e');
+connect('red_n_e1', 'red_vmart');
+connect('red_vmart', 'red_ram_janki');
+connect('red_ram_janki', 'latehar_hw');
+
+// Zone B: Redma South (entry at x=204 off NH-75/SH-10 spine -> Kali Mandir -> G.L.A. College)
+addNode('red_s_0', 204, 0);
+addNode('red_s_e1', 204, 30);
+addNode('red_s_l1', 282, 30);
+addNode('red_s_l2_w', 204, 58);
+addNode('red_s_l2', 282, 58);
+addNode('red_s_l3_w', 204, 86);
+addNode('red_s_l3', 282, 86);
+addNode('red_s_gla', 204, 128);
+addNode('red_s_gla_e', 282, 128);
+addNode('red_kali_mandir', 222, 16);
+
+connect('east_0', 'red_s_0');
+connect('red_s_0', 'hw_palamu_exit');
+connect('red_s_0', 'red_s_e1');
+connect('red_s_0', 'red_kali_mandir');
+connect('red_kali_mandir', 'red_s_e1');
+connect('red_s_e1', 'red_s_l1');
+connect('red_s_e1', 'red_s_l2_w');
+connect('red_s_l2_w', 'red_s_l2');
+connect('red_s_l2_w', 'red_s_l3_w');
+connect('red_s_l3_w', 'red_s_l3');
+connect('red_s_l3_w', 'red_s_gla');
+connect('red_s_gla', 'red_s_gla_e');
+connect('red_s_l1', 'red_s_l2');
+connect('red_s_l2', 'red_s_l3');
+connect('red_s_l3', 'red_s_gla_e');
+connect('red_s_gla_e', 'latehar_center');
+
+// Zone C: Redma Town No. Two (east of Auto Service & Redma-Koyelpur Bazaar)
+addNode('red_t_e1', 204, -132);
+addNode('red_t_l1', 282, -132);
+addNode('red_t_l2_w', 204, -160);
+addNode('red_t_l2', 282, -160);
+addNode('red_t_l3_w', 204, -188);
+addNode('red_t_l3', 282, -188);
+addNode('red_t_top_w', 204, -208);
+addNode('red_t_top_e', 282, -208);
+
+connect('east_service', 'red_t_e1');
+connect('plm_mkt_hw', 'red_t_l2_w');
+connect('red_t_e1', 'red_t_l1');
+connect('red_t_e1', 'red_t_l2_w');
+connect('red_t_l2_w', 'red_t_l2');
+connect('red_t_l2_w', 'red_t_l3_w');
+connect('red_t_l3_w', 'red_t_l3');
+connect('red_t_l3_w', 'red_t_top_w');
+connect('red_t_top_w', 'red_t_top_e');
+connect('red_t_l1', 'red_t_l2');
+connect('red_t_l2', 'red_t_l3');
+connect('red_t_l3', 'red_t_top_e');
+connect('red_t_l1', 'blk_pratappur');
+connect('red_t_l1', 'red_n_top_e');
+
+// ==================== UPDATE 03: SUDNA (EAST + WEST + SHANTIPURI + MARKET + BARALOTA) ====================
+// Aghori Ashram Road spine runs W->E at z=-390 from Shantipuri through Sudna West & Sudna Market to Sudna East,
+// then north-east along SH-10 to Baralota (connected to Chatra Rampur Gram NE link).
+
+// Shantipuri (x: -160..-82, z: -432..-330)
+addNode('sp_conn_s', -96, -276);
+addNode('sp_entry_w', -160, -330);
+addNode('sp_entry_e', -82, -330);
+addNode('sp_l2_w', -160, -359);
+addNode('sp_l2_e', -82, -359);
+addNode('sp_l3_w', -160, -390);
+addNode('sp_l3_e', -82, -390);
+addNode('sp_l4_w', -160, -412);
+addNode('sp_l4_e', -82, -412);
+addNode('sp_n_w', -160, -432);
+addNode('sp_n_e', -82, -432);
+
+connect('plm_col_n', 'sp_conn_s');
+connect('sp_conn_s', 'sp_entry_e');
+connect('sp_entry_w', 'sp_entry_e');
+connect('sp_entry_w', 'sp_l2_w');
+connect('sp_entry_e', 'sp_l2_e');
+connect('sp_l2_w', 'sp_l2_e');
+connect('sp_l2_w', 'sp_l3_w');
+connect('sp_l2_e', 'sp_l3_e');
+connect('sp_l3_w', 'sp_l3_e');
+connect('sp_l3_w', 'sp_l4_w');
+connect('sp_l3_e', 'sp_l4_e');
+connect('sp_l4_w', 'sp_l4_e');
+connect('sp_l4_w', 'sp_n_w');
+connect('sp_l4_e', 'sp_n_e');
+connect('sp_n_w', 'sp_n_e');
+
+// Sudna West (x: -60..60, z: -444..-390)
+addNode('sdw_entry_w', -60, -390);
+addNode('sdw_entry_c', 0, -390);
+addNode('sdw_entry_e', 60, -390);
+addNode('sdw_l2_w', -60, -418);
+addNode('sdw_l2_c', 0, -418);
+addNode('sdw_l2_e', 60, -418);
+addNode('sdw_n_w', -60, -444);
+addNode('sdw_n_c', 0, -444);
+addNode('sdw_n_e', 60, -444);
+
+connect('sp_l3_e', 'sdw_entry_w');
+connect('sdw_entry_w', 'sdw_entry_c');
+connect('sdw_entry_c', 'sdw_entry_e');
+connect('sdw_entry_w', 'sdw_l2_w');
+connect('sdw_entry_e', 'sdw_l2_e');
+connect('sdw_l2_w', 'sdw_l2_c');
+connect('sdw_l2_c', 'sdw_l2_e');
+connect('sdw_l2_w', 'sdw_n_w');
+connect('sdw_l2_e', 'sdw_n_e');
+connect('sdw_n_w', 'sdw_n_c');
+connect('sdw_n_c', 'sdw_n_e');
+
+// Sudna Main Market (x: 82..204, z: -413..-390)
+addNode('sdm_w', 92, -390);
+addNode('sdm_c', 142, -390);
+addNode('sdm_e', 192, -390);
+addNode('sdm_lane_w', 82, -413);
+addNode('sdm_lane_c', 142, -413);
+addNode('sdm_lane_e', 204, -413);
+
+connect('sdw_entry_e', 'sdm_w');
+connect('sdm_w', 'sdm_c');
+connect('sdm_c', 'sdm_e');
+connect('sdm_w', 'sdm_lane_w');
+connect('sdm_e', 'sdm_lane_e');
+connect('sdm_lane_w', 'sdm_lane_c');
+connect('sdm_lane_c', 'sdm_lane_e');
+
+// Sudna East (x: 228..302, z: -434..-270) + Baralota NE Gateway
+addNode('sde_entry_s', 228, -270);
+addNode('sde_se', 302, -270);
+addNode('sde_l2_w', 228, -304);
+addNode('sde_l2_e', 302, -304);
+addNode('sde_l3_w', 228, -338);
+addNode('sde_l3_e', 302, -338);
+addNode('sde_aghori_w', 228, -390);
+addNode('sde_aghori_e', 302, -390);
+addNode('sde_n_w', 228, -434);
+addNode('sde_n_e', 302, -434);
+addNode('baralota_chowk', 322, -450);
+
+connect('red_t_top_w', 'sde_entry_s');
+connect('red_t_top_e', 'sde_se');
+connect('sde_entry_s', 'sde_se');
+connect('sde_entry_s', 'sde_l2_w');
+connect('sde_se', 'sde_l2_e');
+connect('sde_l2_w', 'sde_l2_e');
+connect('sde_l2_w', 'sde_l3_w');
+connect('sde_l2_e', 'sde_l3_e');
+connect('sde_l3_w', 'sde_l3_e');
+connect('sde_l3_w', 'sde_aghori_w');
+connect('sde_l3_e', 'sde_aghori_e');
+connect('sdm_e', 'sde_aghori_w');
+connect('sde_aghori_w', 'sde_aghori_e');
+connect('sde_aghori_w', 'sde_n_w');
+connect('sde_aghori_e', 'sde_n_e');
+connect('sde_n_w', 'sde_n_e');
+connect('sde_n_e', 'baralota_chowk');
+connect('baralota_chowk', 'cht_vlg_nw1');
+
+// ===== UPDATE 05: BARALOTA NORTH, BARALOTA SOUTH, G.L.A. COLLEGE, PROFESSOR COLONY, HANUMA NAGAR, GURSUTI, POKHRAHA KHURD & JONR =====
+// Panki Road / SH-10 East Corridor
+addNode('bs_s_w', 368, -468);
+addNode('gla_jct', 466, -468);
+addNode('hn_s', 564, -468);
+addNode('gursuti_w', 642, -468);
+addNode('pk_center', 694, -468);
+addNode('pk_e', 738, -468);
+
+// G.L.A. College Road & Gate
+addNode('gla_gate', 466, -518);
+
+// Baralota South internal colony
+addNode('bs_l2_w', 368, -506);
+addNode('bs_l2_e', 466, -506);
+addNode('bs_l3_w', 368, -535);
+addNode('bs_l3_e', 466, -535);
+addNode('bs_n_w', 368, -564);
+addNode('bs_n_e', 466, -564);
+
+// Professor Colony shaded avenue
+addNode('pc_w', 368, -610);
+addNode('pc_c', 416, -610);
+addNode('pc_e', 466, -610);
+
+// Baralota North planned residential colony
+addNode('bn_s_w', 368, -668);
+addNode('bn_s_c', 466, -668);
+addNode('bn_s_e', 556, -668);
+addNode('bn_m_w', 368, -704);
+addNode('bn_m_c', 466, -704);
+addNode('bn_m_e', 556, -704);
+addNode('bn_n_w', 368, -764);
+addNode('bn_n_c', 466, -764);
+addNode('bn_n_e', 556, -764);
+
+// Hanuma Nagar & Sports Ground perimeter
+addNode('hn_w', 564, -518);
+addNode('hn_c', 603, -518);
+addNode('hn_e', 642, -518);
+addNode('hn_nw', 564, -564);
+addNode('hn_ne', 642, -564);
+
+// Jonr village north of Pokhraha Khurd
+addNode('jn_center', 694, -550);
+addNode('jn_e', 738, -550);
+
+// SH-10 East Spine
+connect('baralota_chowk', 'bs_s_w');
+connect('bs_s_w', 'gla_jct');
+connect('gla_jct', 'hn_s');
+connect('hn_s', 'gursuti_w');
+connect('gursuti_w', 'pk_center');
+connect('pk_center', 'pk_e');
+
+// Baralota South grid & G.L.A. College Road (east edge shared with Baralota South)
+connect('bs_s_w', 'bs_l2_w');
+connect('bs_l2_w', 'bs_l3_w');
+connect('bs_l3_w', 'bs_n_w');
+connect('gla_jct', 'bs_l2_e');
+connect('bs_l2_e', 'gla_gate');
+connect('gla_gate', 'bs_l3_e');
+connect('bs_l3_e', 'bs_n_e');
+connect('bs_n_e', 'pc_e');
+connect('pc_e', 'bn_s_c');
+connect('bs_l2_w', 'bs_l2_e');
+connect('bs_l3_w', 'bs_l3_e');
+connect('bs_n_w', 'bs_n_e');
+
+// Professor Colony lane & links
+connect('bs_n_w', 'pc_w');
+connect('pc_w', 'pc_c');
+connect('pc_c', 'pc_e');
+connect('pc_w', 'bn_s_w');
+
+// Baralota North grid
+connect('bn_s_w', 'bn_s_c');
+connect('bn_s_c', 'bn_s_e');
+connect('bn_m_w', 'bn_m_c');
+connect('bn_m_c', 'bn_m_e');
+connect('bn_n_w', 'bn_n_c');
+connect('bn_n_c', 'bn_n_e');
+connect('bn_s_w', 'bn_m_w');
+connect('bn_m_w', 'bn_n_w');
+connect('bn_s_c', 'bn_m_c');
+connect('bn_m_c', 'bn_n_c');
+connect('bn_s_e', 'bn_m_e');
+connect('bn_m_e', 'bn_n_e');
+
+// College Gate Market & Hanuma Nagar
+connect('gla_gate', 'hn_w');
+connect('hn_s', 'hn_w');
+connect('hn_w', 'hn_nw');
+connect('hn_w', 'hn_c');
+connect('hn_c', 'hn_e');
+connect('gursuti_w', 'hn_e');
+connect('hn_e', 'hn_ne');
+connect('hn_nw', 'hn_ne');
+connect('hn_nw', 'bn_s_e');
+
+// Pokhraha Khurd -> Jonr village link
+connect('pk_center', 'jn_center');
+connect('jn_center', 'jn_e');
+
+// ===== UPDATE 06: CHIYANKI VILLAGE, CHIYANKI PAHAD, SHIVA TEMPLE, HILL PARK, NH-75 & BAHIMAGARA =====
+// NH-75 / Ranchi Road corridor nodes
+addNode('chy_nh75_w', 256, 278);
+addNode('chy_chowk', 302, 278);
+addNode('chy_hpcl_jct', 356, 278);
+addNode('chy_nh75_e', 416, 278);
+
+// Daltonganj No. 2 Town Link Road & Bahimagara B.Ed College approach
+addNode('chy_link_w', 216, 316);
+addNode('chy_bed_jct', 256, 316);
+addNode('chy_bahimagara', 244, 356);
+
+// Ganke Road / Satyari Tola & Panchayat Sachivalaya
+addNode('chy_satyari', 302, 316);
+addNode('chy_ganke', 302, 356);
+addNode('chy_panchayat_jct', 344, 316);
+
+// Chiyanki Hill Park access road (kept separate from internal paver walking paths)
+addNode('chy_park_gate', 302, 386);
+addNode('chy_park_s', 342, 400);
+
+// Curved Chiyanki Pahad Hill Approach Road climbing smoothly to Shiva Temple summit
+addNode('chy_hill_base', 374, 314);
+addNode('chy_hill_mid', 416, 320);
+addNode('chy_hill_e', 426, 344);
+addNode('chy_hill_top', 408, 358);
+
+// NH-75 / Ranchi Road connections (Latehar -> Chiyanki -> Ranchi pin)
+connect('latehar_center', 'chy_nh75_w');
+connect('chy_nh75_w', 'chy_chowk');
+connect('chy_chowk', 'chy_hpcl_jct');
+connect('chy_hpcl_jct', 'chy_nh75_e');
+connect('chy_nh75_e', 'ranchi_pin');
+
+// Daltonganj No. 2 Town Link & Bahimagara B.Ed College
+connect('fort_courtyard', 'chy_link_w');
+connect('chy_link_w', 'chy_bed_jct');
+connect('chy_nh75_w', 'chy_bed_jct');
+connect('chy_bed_jct', 'chy_bahimagara');
+
+// Ganke / Satyari Tola & Panchayat Sachivalaya
+connect('chy_chowk', 'chy_satyari');
+connect('chy_satyari', 'chy_ganke');
+connect('chy_bed_jct', 'chy_satyari');
+connect('chy_satyari', 'chy_panchayat_jct');
+
+// Chiyanki Hill Park access
+connect('chy_ganke', 'chy_park_gate');
+connect('chy_park_gate', 'chy_park_s');
+
+// Chiyanki Pahad ascent road
+connect('chy_panchayat_jct', 'chy_hill_base');
+connect('chy_hill_base', 'chy_hill_mid');
+connect('chy_hill_mid', 'chy_hill_e');
+connect('chy_hill_e', 'chy_hill_top');
+
+// ==================== UPDATE 07: JAMUNE + RAJWADIH VILLAGE WORLD ====================
+// Rajwadih–Chianki Ring Road Corridor (east from Chiyanki NH-75 -> Rajwadih -> Jamune)
+addNode('raj_w', 544, 278);
+addNode('raj_parsuram_chowk', 604, 278);
+addNode('raj_e', 642, 278);
+addNode('raj_n_c', 604, 248);
+addNode('raj_mid_w', 544, 336);
+addNode('raj_mid_c', 604, 336);
+addNode('raj_mid_e', 642, 336);
+addNode('raj_s_w', 544, 372);
+addNode('raj_s_c', 604, 372);
+addNode('raj_s_e', 642, 372);
+addNode('raj_south_end', 604, 404);
+
+addNode('jam_w', 670, 278);
+addNode('jam_chowk', 720, 278);
+addNode('jam_e', 764, 278);
+addNode('jam_mid_w', 670, 336);
+addNode('jam_mid_c', 720, 336);
+addNode('jam_mid_e', 764, 336);
+addNode('jam_s_w', 670, 372);
+addNode('jam_s_c', 720, 372);
+addNode('jam_s_e', 764, 372);
+
+// Ring Road & Simaria North Link
+connect('chy_nh75_e', 'raj_w');
+connect('raj_w', 'raj_parsuram_chowk');
+connect('raj_parsuram_chowk', 'raj_e');
+connect('raj_e', 'jam_w');
+connect('jam_w', 'jam_chowk');
+connect('jam_chowk', 'jam_e');
+connect('raj_parsuram_chowk', 'blk_simaria');
+
+// Rajwadih internal village road network
+connect('raj_parsuram_chowk', 'raj_n_c');
+connect('raj_parsuram_chowk', 'raj_mid_c');
+connect('raj_mid_c', 'raj_s_c');
+connect('raj_s_c', 'raj_south_end');
+connect('raj_w', 'raj_mid_w');
+connect('raj_mid_w', 'raj_s_w');
+connect('raj_e', 'raj_mid_e');
+connect('raj_mid_e', 'raj_s_e');
+connect('raj_mid_w', 'raj_mid_c');
+connect('raj_mid_c', 'raj_mid_e');
+connect('raj_s_w', 'raj_s_c');
+connect('raj_s_c', 'raj_s_e');
+
+// Jamune internal village road network
+connect('jam_chowk', 'jam_mid_c');
+connect('jam_mid_c', 'jam_s_c');
+connect('jam_w', 'jam_mid_w');
+connect('jam_mid_w', 'jam_s_w');
+connect('jam_e', 'jam_mid_e');
+connect('jam_mid_e', 'jam_s_e');
+connect('jam_mid_w', 'jam_mid_c');
+connect('jam_mid_c', 'jam_mid_e');
+connect('jam_s_w', 'jam_s_c');
+connect('jam_s_c', 'jam_s_e');
+
+// Direct village-to-village south rural connector
+connect('raj_s_e', 'jam_s_w');
 
 export const ROAD_GRAPH_NODES: RoadNode[] = Object.values(NODES);
 

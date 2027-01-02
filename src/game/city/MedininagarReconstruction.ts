@@ -75,51 +75,123 @@ export function buildMedininagarLandmarks(
   );
 
   // =========================================================================
-  // 1. CHHAHMUHAN CHOWK (0, -70) — Multi-road hub with heritage pillar & mast
+  // 1. CHHAHMUHAN CHOWK / RAJENDRA PRASAD CHOWK (0, -70) — 6-Road Hub Pavilion
   // =========================================================================
   {
     const cg = new THREE.Group();
     cg.position.set(0, 0, -70);
 
-    const ring = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.2, 3.6, 0.36, 24)), curbMat);
-    ring.position.y = 0.18;
-    ring.receiveShadow = true;
-    const cap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.8, 3.1, 0.18, 24)), plazaMat);
-    cap.position.y = 0.4;
-    const base = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.95, 1.35, 1.8, 8)), creamMat);
-    base.position.y = 1.3;
-    base.castShadow = true;
-    const spire = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.42, 4.4, 12)), metalDarkMat);
-    spire.position.y = 4.2;
-    const crown = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.85, 0.1, 8, 20)), brassMat);
-    crown.rotation.x = Math.PI / 2;
-    crown.position.y = 6.2;
-    cg.add(ring, cap, base, spire, crown);
+    const crimsonMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.48, metalness: 0.08 }));
+    const bronzeStatueMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.42, metalness: 0.32 }));
+    const jacketMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.65, metalness: 0.08 }));
 
-    // 4-lamp high-mast floodlight ring
+    // Circular stone roundabout island & stepped octagonal plinth
+    const ring = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.4, 3.85, 0.38, 28)), curbMat);
+    ring.position.y = 0.19;
+    ring.receiveShadow = true;
+    const cap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.05, 3.3, 0.18, 28)), plazaMat);
+    cap.position.y = 0.42;
+    const plinthLow = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.05, 2.3, 0.5, 8)), sandstoneMat);
+    plinthLow.position.y = 0.72;
+    const plinthTop = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.75, 1.9, 0.35, 8)), creamMat);
+    plinthTop.position.y = 1.1;
+    cg.add(ring, cap, plinthLow, plinthTop);
+
+    // Inner pedestal + Dr. Rajendra Prasad statue composite figure
+    const innerPed = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.55, 0.72, 1.35, 12)), creamMat);
+    innerPed.position.y = 1.85;
+    innerPed.castShadow = true;
+    const statueBase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.42, 0.46, 0.14, 12)), brassMat);
+    statueBase.position.y = 2.55;
+    const dhoti = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.36, 0.85, 10)), whitePaintMat);
+    dhoti.position.y = 3.04;
+    const torso = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.28, 0.78, 10)), jacketMat);
+    torso.position.y = 3.82;
+    const shoulders = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.76, 0.24, 0.36)), jacketMat);
+    shoulders.position.y = 4.12;
+    const head = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.2, 12, 10)), bronzeStatueMat);
+    head.position.y = 4.46;
+    const gandhiCap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.21, 0.12, 10)), whitePaintMat);
+    gandhiCap.position.set(0, 4.63, -0.02);
+    cg.add(innerPed, statueBase, dhoti, torso, shoulders, head, gandhiCap);
+
+    // 4-Pillared Arched Pavilion Canopy holding upper Clock Crown
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI * 0.25 + (i / 4) * Math.PI * 2;
+      const px = Math.cos(a) * 1.48;
+      const pz = Math.sin(a) * 1.48;
+      const pillar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.16, 0.21, 4.15, 10)), creamMat);
+      pillar.position.set(px, 3.2, pz);
+      pillar.castShadow = true;
+      const pCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.22, 0.46)), sandstoneMat);
+      pCap.position.set(px, 5.28, pz);
+      cg.add(pillar, pCap);
+    }
+    const cornice = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.85, 0.32, 2.85)), crimsonMat);
+    cornice.position.y = 5.48;
+    cornice.castShadow = true;
+    const canopyEave = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.25, 0.18, 3.25)), creamMat);
+    canopyEave.position.y = 5.72;
+    const clockDrum = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.75, 1.35, 1.75)), creamMat);
+    clockDrum.position.y = 6.45;
+    clockDrum.castShadow = true;
+    const domeCap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(1.45, 1.15, 8)), crimsonMat);
+    domeCap.position.y = 7.68;
+    const finial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.05, 0.09, 0.95, 8)), brassMat);
+    finial.position.y = 8.6;
+    cg.add(cornice, canopyEave, clockDrum, domeCap, finial);
+
+    // 4 Miniature Clock Faces on the upper crown
+    const clockDialGeo = trackGeo(new THREE.CircleGeometry(0.42, 16));
+    const clockRimGeo = trackGeo(new THREE.TorusGeometry(0.42, 0.05, 6, 16));
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2;
-      const bulb = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.5, 0.16, 0.32)), streetLampBulbs);
-      bulb.position.set(Math.cos(a) * 0.9, 6.1, Math.sin(a) * 0.9);
+      const dial = new THREE.Mesh(clockDialGeo, whitePaintMat);
+      dial.position.set(Math.sin(a) * 0.9, 6.45, Math.cos(a) * 0.9);
+      dial.rotation.y = a;
+      const cRim = new THREE.Mesh(clockRimGeo, brassMat);
+      cRim.position.set(Math.sin(a) * 0.91, 6.45, Math.cos(a) * 0.91);
+      cRim.rotation.y = a;
+      cg.add(dial, cRim);
+    }
+
+    // 6-lamp high-mast floodlight ring positioned beside pavilion
+    const hmPole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.09, 0.14, 9.6, 8)), metalDarkMat);
+    hmPole.position.set(5.2, 4.8, -5.2);
+    const hmRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.95, 0.08, 8, 20)), metalDarkMat);
+    hmRing.rotation.x = Math.PI / 2;
+    hmRing.position.set(5.2, 9.45, -5.2);
+    cg.add(hmPole, hmRing);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const bulb = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.38, 0.14, 0.24)), streetLampBulbs);
+      bulb.position.set(5.2 + Math.cos(a) * 0.95, 9.38, -5.2 + Math.sin(a) * 0.95);
       cg.add(bulb);
     }
 
-    // Overhead Chhahmuhan Chowk archway signboard
-    const signTex = createSignboardTexture('CHHAHMUHAN CHOWK', 'छःमुहान चौक · मेदिनीनगर', '#0f172a', '#fef08a', '#f59e0b', maxAnisotropy);
+    // Green Overhead Bilingual Highway Directional Gantry (6-Road Chhahmuhan!)
+    const signTex = createSignboardTexture(
+      'RAJENDRA PRASAD CHOWK · CHHAHMUHAN',
+      '← अस्पताल / पुलिस लाइन  ↑ जेलहाता  → पंचमुहान  ↙ जिला स्कूल',
+      '#065f46',
+      '#f8fafc',
+      '#facc15',
+      maxAnisotropy
+    );
     disposables.push(signTex);
-    const signMat = trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.4 }));
-    for (const sx of [-8.2, 8.2]) {
-      const p = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.16, 0.2, 6.5, 8)), metalDarkMat);
-      p.position.set(sx, 3.25, -10.5);
+    const signMat = trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.42 }));
+    for (const sx of [-8.4, 8.4]) {
+      const p = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.16, 0.2, 6.8, 8)), metalDarkMat);
+      p.position.set(sx, 3.4, -10.8);
       cg.add(p);
     }
-    const board = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(10.5, 1.9, 0.26)), signMat);
-    board.position.set(0, 5.8, -10.5);
+    const board = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(12.8, 2.05, 0.26)), signMat);
+    board.position.set(0, 6.0, -10.8);
     cg.add(board);
 
-    // Small waiting auto-rickshaw shed on SE corner
-    const shedRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.5, 0.16, 3.0)), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.65 }));
-    disposables.push(shedRoof.material as THREE.Material);
+    // Waiting auto-rickshaw shed on SE corner
+    const shedRoofMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.65 }));
+    const shedRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.5, 0.16, 3.0)), shedRoofMat);
     shedRoof.position.set(12.2, 2.8, 12.2);
     shedRoof.rotation.x = 0.12;
     cg.add(shedRoof);
@@ -127,6 +199,18 @@ export function buildMedininagarLandmarks(
       const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 6)), metalDarkMat);
       pole.position.set(12.2 + dx, 1.4, 12.2);
       cg.add(pole);
+    }
+
+    // 6-Spoke brass compass inlay stripes flush on island rim indicating 6 outgoing roads
+    const spokeAngles = [0, Math.PI, -Math.PI * 0.5, Math.PI * 0.5, -Math.PI * 0.37, Math.PI * 0.58];
+    const spokeMarkGeo = trackGeo(new THREE.PlaneGeometry(0.28, 1.1));
+    const spokeMarkMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+    for (const sa of spokeAngles) {
+      const mk = new THREE.Mesh(spokeMarkGeo, spokeMarkMat);
+      mk.rotation.x = -Math.PI / 2;
+      mk.rotation.z = -sa;
+      mk.position.set(Math.sin(sa) * 3.1, 0.53, -Math.cos(sa) * 3.1);
+      cg.add(mk);
     }
 
     group.add(cg);
@@ -151,7 +235,7 @@ export function buildMedininagarLandmarks(
     topRing.position.y = 6.7;
     sg.add(island, ped, mast, topRing);
 
-    const sTex = createSignboardTexture('SADIQ CHOWK', 'सादिक चौक · मुख्य व्यावसायिक क्षेत्र', '#064e3b', '#fef3c7', '#34d399', maxAnisotropy);
+    const sTex = createSignboardTexture('SADIK MANZIL CHOWK', 'सादिक मंजिल चौक · मुख्य बाजार', '#065f46', '#fef3c7', '#34d399', maxAnisotropy);
     disposables.push(sTex);
     const sMat = trackMat(new THREE.MeshStandardMaterial({ map: sTex, roughness: 0.42 }));
     const sBoard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8.5, 1.65, 0.24)), sMat);
@@ -227,34 +311,98 @@ export function buildMedininagarLandmarks(
       stg.add(bench);
     }
 
-    // Colonial-era Station Entrance Portico + Central Clock Gable (facing south toward town)
-    const portico = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(11, 0.35, 5.5)), creamMat);
-    portico.position.set(0, 5.2, 9.6);
-    const pRoof = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(7.2, 2.4, 4)), tileRoofMat);
-    pRoof.rotation.y = Math.PI / 4;
-    pRoof.scale.set(1.25, 1.0, 0.72);
-    pRoof.position.set(0, 6.5, 9.6);
-    stg.add(portico, pRoof);
-    for (const cx of [-4.4, -1.6, 1.6, 4.4]) {
-      const col = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.34, 5.2, 12)), creamMat);
-      col.position.set(cx, 2.6, 11.8);
-      col.castShadow = true;
-      stg.add(col);
+    // Upgraded Daltonganj Station Facade: grey paneled backdrop, 3 crimson vertical bars,
+    // red Hindi 'डाल्टनगंज' lettering, wide white colonnade portico & 3 stepped terracotta roofs
+    const panelGreyMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.58, metalness: 0.18 }));
+    const finDarkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.5, metalness: 0.35 }));
+    const crimsonAccentMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.42, metalness: 0.12 }));
+
+    // Wide grey paneled upper façade screen behind portico (z = 7.35)
+    const facadePanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(27.5, 9.2, 0.65)), panelGreyMat);
+    facadePanel.position.set(0, 9.4, 7.35);
+    facadePanel.castShadow = true;
+    stg.add(facadePanel);
+
+    // Top structural charcoal fascia beam + 4 slightly angled vertical fins
+    const topFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(28.4, 0.72, 0.9)), finDarkMat);
+    topFrame.position.set(0, 14.2, 7.35);
+    stg.add(topFrame);
+    for (const [fx, tilt] of [[-12.2, -0.06], [-8.2, 0.05], [8.2, -0.05], [12.2, 0.06]] as [number, number][]) {
+      const fin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.45, 9.4, 0.95)), finDarkMat);
+      fin.position.set(fx, 9.5, 7.45);
+      fin.rotation.z = tilt;
+      fin.castShadow = true;
+      stg.add(fin);
     }
 
-    // Heritage Clock Face on front gable
-    const clockFace = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.15, 1.15, 0.2, 20)), whitePaintMat);
-    clockFace.rotation.x = Math.PI / 2;
-    clockFace.position.set(0, 11.4, 7.2);
-    const clockRim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.15, 0.14, 8, 20)), brassMat);
-    clockRim.position.set(0, 11.4, 7.28);
-    const gableTower = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.6, 4.2, 3.6)), brickMat);
-    gableTower.position.set(0, 11.2, 5.3);
-    gableTower.castShadow = true;
-    const gableDome = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(3.2, 2.0, 4)), tileRoofMat);
-    gableDome.rotation.y = Math.PI / 4;
-    gableDome.position.set(0, 14.3, 5.3);
-    stg.add(gableTower, gableDome, clockFace, clockRim);
+    // 3 iconic tall crimson vertical bars rising above the center roofline
+    for (const bx of [-1.25, 0, 1.25]) {
+      const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 4.4, 0.52)), crimsonAccentMat);
+      bar.position.set(bx, 13.6, 7.62);
+      bar.castShadow = true;
+      stg.add(bar);
+    }
+
+    // Bold crimson Hindi 'डाल्टनगंज' façade plaque mounted cleanly on grey wall
+    const hindiCanvas = document.createElement('canvas');
+    hindiCanvas.width = 512;
+    hindiCanvas.height = 128;
+    const hCtx = hindiCanvas.getContext('2d')!;
+    hCtx.clearRect(0, 0, 512, 128);
+    hCtx.fillStyle = '#b91c1c';
+    hCtx.font = 'bold 78px "Noto Sans Devanagari", "Segoe UI", sans-serif';
+    hCtx.textAlign = 'center';
+    hCtx.textBaseline = 'middle';
+    hCtx.fillText('डाल्टनगंज', 256, 66);
+    const hindiTex = new THREE.CanvasTexture(hindiCanvas);
+    hindiTex.colorSpace = THREE.SRGBColorSpace;
+    hindiTex.anisotropy = maxAnisotropy;
+    disposables.push(hindiTex);
+    const hindiSign = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(8.6, 2.2)),
+      trackMat(new THREE.MeshBasicMaterial({ map: hindiTex, transparent: true }))
+    );
+    hindiSign.position.set(0, 9.8, 7.75);
+    stg.add(hindiSign);
+
+    // Wide white pillared colonnade portico (facing south toward Station Road)
+    const porticoSlab = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(31.5, 0.5, 5.8)), whitePaintMat);
+    porticoSlab.position.set(0, 4.95, 10.2);
+    porticoSlab.castShadow = true;
+    const porticoTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(31.7, 0.3, 6.0)), crimsonAccentMat);
+    porticoTrim.position.set(0, 5.22, 10.2);
+    stg.add(porticoSlab, porticoTrim);
+    for (const cx of [-13.2, -9.2, -5.2, -1.7, 1.7, 5.2, 9.2, 13.2]) {
+      const col = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.38, 4.8, 12)), whitePaintMat);
+      col.position.set(cx, 2.4, 12.2);
+      col.castShadow = true;
+      const cap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.26, 0.95)), whitePaintMat);
+      cap.position.set(cx, 4.65, 12.2);
+      const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.45, 0.92)), crimsonAccentMat);
+      base.position.set(cx, 0.22, 12.2);
+      stg.add(col, cap, base);
+    }
+
+    // 3 Stepped Terracotta-Red Pagoda Roofs crowning the colonnade portico
+    const addPagodaRoof = (rx: number, scaleW: number, tiers: number, tierH: number) => {
+      for (let t = 0; t < tiers; t++) {
+        const w = scaleW * (1 - t * 0.22);
+        const d = 4.6 * (1 - t * 0.2);
+        const y = 5.45 + t * tierH;
+        const step = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, tierH * 0.72, d)), tileRoofMat);
+        step.position.set(rx, y + tierH * 0.36, 9.8);
+        step.castShadow = true;
+        const trim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.32, 0.14, d + 0.32)), crimsonAccentMat);
+        trim.position.set(rx, y + 0.1, 9.8);
+        stg.add(step, trim);
+      }
+      const crownFinial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.26, 0.45, 8)), crimsonAccentMat);
+      crownFinial.position.set(rx, 5.45 + tiers * tierH + 0.2, 9.8);
+      stg.add(crownFinial);
+    };
+    addPagodaRoof(0, 10.6, 4, 0.56);
+    addPagodaRoof(-10.2, 6.2, 3, 0.52);
+    addPagodaRoof(10.2, 6.2, 3, 0.52);
 
     // Classic Indian Railway Yellow Name Board ("डाल्टनगंज / DALTONGANJ / DTO")
     const rTex = createSignboardTexture('DALTONGANJ (DTO)', 'डाल्टनगंज जंक्शन · पूर्व मध्य रेलवे', '#facc15', '#0f172a', '#1e293b', maxAnisotropy);
@@ -264,6 +412,11 @@ export function buildMedininagarLandmarks(
       trackMat(new THREE.MeshStandardMaterial({ map: rTex, roughness: 0.45 }))
     );
     rBoard.position.set(-19, 2.5, -8.2);
+    for (const px of [-22.4, -15.6]) {
+      const rp = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.09, 0.11, 2.1, 6)), metalDarkMat);
+      rp.position.set(px, 1.55, -8.2);
+      stg.add(rp);
+    }
     stg.add(rBoard);
     const rBoardFront = rBoard.clone();
     rBoardFront.position.set(0, 6.1, 12.4);
@@ -367,6 +520,11 @@ export function buildMedininagarLandmarks(
     );
     rfSign.position.set(-140.5, 2.8, 12);
     rfSign.rotation.y = Math.PI / 2;
+    for (const rz of [9.6, 14.4]) {
+      const rp = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.09, 0.11, 2.8, 6)), metalDarkMat);
+      rp.position.set(-140.5, 1.4, rz);
+      rf.add(rp);
+    }
     rf.add(rfSign);
 
     // Upgraded River Bridge Concrete Piers & Truss Side Beams
@@ -513,6 +671,41 @@ export function buildMedininagarLandmarks(
       physics.addBox(`parked_bus_${lv.x}`, 96 + lv.x, 96 + lv.z, 2.7, 7.8, 3.0);
     }
 
+    // Bus Stand Telecom Lattice Tower & Tea/Snack Handcart (Thela)
+    const towerBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.8, 0.4, 1.8)), darkStoneMat);
+    towerBase.position.set(16.5, 0.2, 6);
+    const towerMast = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.72, 16, 4)), metalDarkMat);
+    towerMast.position.set(16.5, 8.2, 6);
+    const dishA = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.55, 0.55, 0.16, 12)), whitePaintMat);
+    dishA.rotation.z = Math.PI / 2;
+    dishA.position.set(16.9, 13.5, 6);
+    const dishB = dishA.clone();
+    dishB.rotation.set(0, Math.PI / 2, Math.PI / 2);
+    dishB.position.set(16.5, 11.8, 6.45);
+    const beaconBulb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.18, 8, 8)), trackMat(new THREE.MeshBasicMaterial({ color: 0xef4444 })));
+    beaconBulb.position.set(16.5, 16.35, 6);
+    bs.add(towerBase, towerMast, dishA, dishB, beaconBulb);
+
+    const bsCart = new THREE.Group();
+    bsCart.position.set(-15.5, 0, -2.5);
+    const cBed = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.1, 0.16, 1.25)), woodMat);
+    cBed.position.y = 0.82;
+    const cCanopy = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.3, 0.08, 1.45)), trackMat(new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.7 })));
+    cCanopy.position.y = 2.25;
+    bsCart.add(cBed, cCanopy);
+    for (const [cx, cz] of [[-0.95, -0.55], [0.95, -0.55], [-0.95, 0.55], [0.95, 0.55]]) {
+      const cp = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 1.45, 5)), metalDarkMat);
+      cp.position.set(cx, 1.52, cz);
+      bsCart.add(cp);
+    }
+    const wGeoBs = trackGeo(new THREE.TorusGeometry(0.28, 0.045, 6, 12));
+    for (const wz of [-0.66, 0.66]) {
+      const wh = new THREE.Mesh(wGeoBs, metalDarkMat);
+      wh.position.set(0, 0.34, wz);
+      bsCart.add(wh);
+    }
+    bs.add(bsCart);
+
     group.add(bs);
   }
 
@@ -606,7 +799,7 @@ export function buildMedininagarLandmarks(
     const tomatoes = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.36, 8, 6)), trackMat(new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.6 })));
     tomatoes.scale.set(1.2, 0.55, 0.9);
     tomatoes.position.set(-0.45, 0.98, 0);
-    const greens = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.36, 8, 6)), trackMat(new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.75 })));
+    const greens = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.36, 8, 6)), trackMat(new THREE.MeshStandardMaterial({ color: 0x3d7a37, roughness: 0.82 })));
     greens.scale.set(1.2, 0.55, 0.9);
     greens.position.set(0.45, 0.98, 0);
     thela.add(tBed, tomatoes, greens);
@@ -620,6 +813,11 @@ export function buildMedininagarLandmarks(
     );
     smSign.position.set(11.2, 3.8, 0);
     smSign.rotation.y = Math.PI / 2;
+    for (const sz of [-2.8, 2.8]) {
+      const sp = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.09, 0.11, 3.8, 6)), metalDarkMat);
+      sp.position.set(11.2, 1.9, sz);
+      sm.add(sp);
+    }
     sm.add(smSign);
 
     group.add(sm);

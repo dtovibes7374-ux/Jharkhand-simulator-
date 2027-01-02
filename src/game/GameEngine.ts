@@ -367,7 +367,7 @@ export class GameEngine {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x88b4d8);
-    this.fog = new THREE.FogExp2(0x9dc0da, 0.0028);
+    this.fog = new THREE.FogExp2(0xb6c7d4, 0.0022);
     this.scene.fog = this.fog;
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -392,7 +392,7 @@ export class GameEngine {
     this.sunLight.shadow.camera.top = sd;
     this.sunLight.shadow.camera.bottom = -sd;
     this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.025;
+    this.sunLight.shadow.normalBias = 0.03;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 

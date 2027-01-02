@@ -366,10 +366,11 @@ const ROADS: RoadSegmentDef[] = [
   { id: 'ch_r_b_pr1', fromNodeId: 'hw_forest_mid', toNodeId: 'blk_pratappur', surface: 'paved_town', width: 9, hasStreetLamps: true, hasPowerLines: true },
   { id: 'ch_r_b_pr2', fromNodeId: 'blk_pratappur', toNodeId: 'kolhua_mid', surface: 'paved_town', width: 9, hasStreetLamps: true, hasPowerLines: true },
   { id: 'ch_r_b_hu1', fromNodeId: 'blk_pratappur', toNodeId: 'blk_hunterganj', surface: 'highway', width: 10, hasStreetLamps: true, hasPowerLines: true },
-  { id: 'ch_r_b_hu2', fromNodeId: 'kolhua_top', toNodeId: 'blk_hunterganj', surface: 'paved_town', width: 9, hasStreetLamps: true, hasPowerLines: true },
-  { id: 'ch_r_b_itk', fromNodeId: 'itkhori_gate', toNodeId: 'blk_itkhori', surface: 'highway', width: 10, hasStreetLamps: true, hasPowerLines: true },
+  { id: 'ch_r_b_hu2', fromNodeId: 'kolhua_mid', toNodeId: 'cht_post_office', surface: 'paved_town', width: 9, hasStreetLamps: true, hasPowerLines: true },
+  { id: 'ch_r_b_itk', fromNodeId: 'itkhori_gate', toNodeId: 'itkhori_e_bypass', surface: 'highway', width: 9.5, hasStreetLamps: true, hasPowerLines: true },
+  { id: 'ch_r_b_itk2', fromNodeId: 'itkhori_e_bypass', toNodeId: 'blk_itkhori', surface: 'highway', width: 10, hasStreetLamps: true, hasPowerLines: true },
   { id: 'ch_r_b_may1', fromNodeId: 'blk_itkhori', toNodeId: 'blk_mayurhand', surface: 'paved_town', width: 9, hasStreetLamps: true, hasPowerLines: true },
-  { id: 'ch_r_b_kan1', fromNodeId: 'itkhori_gate', toNodeId: 'blk_kanhachatti', surface: 'paved_town', width: 9, hasStreetLamps: true, hasPowerLines: true },
+  { id: 'ch_r_b_kan1', fromNodeId: 'dam_north_jct', toNodeId: 'blk_itkhori', surface: 'paved_town', width: 9, hasStreetLamps: true, hasPowerLines: true },
   { id: 'ch_r_b_kan2', fromNodeId: 'blk_kanhachatti', toNodeId: 'blk_mayurhand', surface: 'paved_town', width: 8.5, hasPowerLines: true },
   { id: 'ch_r_b_kan3', fromNodeId: 'blk_hunterganj', toNodeId: 'blk_kanhachatti', surface: 'paved_town', width: 8.5, hasPowerLines: true },
   { id: 'ch_r_b_gid1', fromNodeId: 'cht_vinay_park', toNodeId: 'blk_gidhour', surface: 'paved_town', width: 9, hasStreetLamps: true, hasPowerLines: true },
@@ -387,10 +388,10 @@ const ROADS: RoadSegmentDef[] = [
   { id: 'ch_r_wf_b', fromNodeId: 'tamasin_view', toNodeId: 'wf_bichkiliya', surface: 'village_paved', width: 8, hasPowerLines: true },
   { id: 'ch_r_wf_d1', fromNodeId: 'blk_gidhour', toNodeId: 'wf_duari', surface: 'village_paved', width: 8, hasPowerLines: true },
   { id: 'ch_r_wf_d2', fromNodeId: 'wf_bichkiliya', toNodeId: 'wf_duari', surface: 'village_dirt', width: 7, hasPowerLines: true },
-  { id: 'ch_r_wf_k1', fromNodeId: 'kolhua_top', toNodeId: 'wf_khaywa', surface: 'village_paved', width: 7.5, hasPowerLines: true },
+  { id: 'ch_r_wf_k1', fromNodeId: 'blk_pratappur', toNodeId: 'wf_khaywa', surface: 'village_paved', width: 7.5, hasPowerLines: true },
   { id: 'ch_r_wf_k2', fromNodeId: 'blk_hunterganj', toNodeId: 'wf_khaywa', surface: 'village_dirt', width: 7, hasPowerLines: true },
   { id: 'ch_r_dam1', fromNodeId: 'blk_kanhachatti', toNodeId: 'dam_lakshmanpur', surface: 'village_paved', width: 8, hasPowerLines: true },
-  { id: 'ch_r_dam2', fromNodeId: 'itkhori_gate', toNodeId: 'dam_lakshmanpur', surface: 'village_paved', width: 8, hasPowerLines: true },
+  { id: 'ch_r_dam2', fromNodeId: 'dam_lakshmanpur', toNodeId: 'dam_north_jct', surface: 'village_paved', width: 8, hasPowerLines: true },
 
   // Rampur Gram Rural Village Grid (100% electrified)
   { id: 'ch_r_vg1', fromNodeId: 'blk_kanhachatti', toNodeId: 'cht_vlg_gate', surface: 'village_paved', width: 8, hasStreetLamps: true, hasPowerLines: true },
@@ -440,7 +441,7 @@ const FACILITIES: FacilityDef[] = [
   { id: 'cht_wf_bichkiliya', name: 'BICHKILIYA WATERFALL', hindiName: 'बिचकिलिया जलप्रपात', kind: 'waterfall_cove', x: 716, z: -20, w: 22, d: 20, roadNodeId: 'wf_bichkiliya' },
   { id: 'cht_wf_duari', name: 'DUARI / BALBAL FALLS', hindiName: 'दुआरी / बलबल जलप्रपात', kind: 'waterfall_cove', x: 716, z: -100, w: 22, d: 20, roadNodeId: 'wf_duari' },
   { id: 'cht_wf_khaywa', name: 'KHAYWA BANAROO FALLS', hindiName: 'खैवा बनारू जलप्रपात', kind: 'waterfall_cove', x: 318, z: -195, w: 22, d: 20, roadNodeId: 'wf_khaywa' },
-  { id: 'cht_lakshmanpur_dam', name: 'LAKSHMANPUR DAM', hindiName: 'लक्ष्मणपुर डैम', kind: 'dam_reservoir', x: 485, z: -216, w: 40, d: 22, roadNodeId: 'dam_lakshmanpur' },
+  { id: 'cht_lakshmanpur_dam', name: 'LAKSHMANPUR DAM', hindiName: 'लक्ष्मणपुर डैम', kind: 'dam_reservoir', x: 485, z: -210, w: 38, d: 22, roadNodeId: 'dam_lakshmanpur' },
 
   // Major Chatra Town Chowks & High-Mast Lighting
   { id: 'cht_ch_post', name: 'POST OFFICE CHOWK', hindiName: 'पोस्ट ऑफिस चौक', kind: 'chowk_plaza', x: 440, z: -118, w: 7.4, d: 7.4, roadNodeId: 'cht_post_office' },

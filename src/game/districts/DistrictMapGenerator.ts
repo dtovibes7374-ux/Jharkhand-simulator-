@@ -182,18 +182,91 @@ export function buildDistrictMap(
   const polePositions: { x: number; y: number; z: number; yaw: number }[] = [];
   const wirePairs: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
 
+  const NODE_BY_ID_LIVE = new Map(ROAD_GRAPH_NODES.map((n) => [n.id, n]));
+  const isInsideExclusion = (px: number, pz: number, pad = 2.0): boolean => {
+    for (const fac of config.facilities) {
+      if (fac.kind === 'temple' || fac.kind === 'mosque' || fac.kind === 'pond' || fac.kind === 'dam_reservoir') {
+        if (
+          Math.abs(px - fac.x) < fac.w * 0.5 + pad &&
+          Math.abs(pz - fac.z) < fac.d * 0.5 + pad
+        ) {
+          return true;
+        }
+      }
+    }
+    // Core Chatra & Palamu sanctuary exclusions (Itkhori temple + Sarovar, Kolhua Hill summit, Netarhat temple)
+    if (Math.hypot(px - 560, pz + 165) < 22 + pad) return true;
+    if (Math.hypot(px - 524, pz + 172) < 15 + pad) return true;
+    if (Math.hypot(px - 390, pz + 175) < 24 + pad) return true;
+    if (Math.hypot(px - 262, pz - 442) < 18 + pad) return true;
+    return false;
+  };
+
+  // Terrain-conforming ribbon helper (eliminates floating/buried roads over hills like Kolhua & Netarhat)
+  const buildTerrainRibbon = (
+    ax: number,
+    az: number,
+    bx: number,
+    bz: number,
+    width: number,
+    yOff: number,
+    lateralOffset = 0,
+    uvScale = 0.08
+  ): THREE.BufferGeometry => {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dz);
+    const segs = Math.max(2, Math.ceil(len / 8));
+    const nx = -dz / Math.max(len, 1e-4);
+    const nz = dx / Math.max(len, 1e-4);
+    const hw = width * 0.5;
+    const positions = new Float32Array((segs + 1) * 2 * 3);
+    const uvs = new Float32Array((segs + 1) * 2 * 2);
+    const indices: number[] = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const cx = ax + dx * t + nx * lateralOffset;
+      const cz = az + dz * t + nz * lateralOffset;
+      const lx = cx - nx * hw;
+      const lz = cz - nz * hw;
+      const rx = cx + nx * hw;
+      const rz = cz + nz * hw;
+      const ly = physics.groundHeightAt(lx, lz) + yOff;
+      const ry = physics.groundHeightAt(rx, rz) + yOff;
+      const vi = i * 6;
+      positions[vi] = lx;
+      positions[vi + 1] = ly;
+      positions[vi + 2] = lz;
+      positions[vi + 3] = rx;
+      positions[vi + 4] = ry;
+      positions[vi + 5] = rz;
+      const ui = i * 4;
+      uvs[ui] = 0;
+      uvs[ui + 1] = t * len * uvScale;
+      uvs[ui + 2] = 1;
+      uvs[ui + 3] = t * len * uvScale;
+      if (i < segs) {
+        const a = i * 2;
+        indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
   const buildRoad = (rd: RoadSegmentDef) => {
-    const na = NODE_BY_ID.get(rd.fromNodeId);
-    const nb = NODE_BY_ID.get(rd.toNodeId);
+    const na = NODE_BY_ID_LIVE.get(rd.fromNodeId) ?? NODE_BY_ID.get(rd.fromNodeId);
+    const nb = NODE_BY_ID_LIVE.get(rd.toNodeId) ?? NODE_BY_ID.get(rd.toNodeId);
     if (!na || !nb) return;
     const dx = nb.x - na.x;
     const dz = nb.z - na.z;
     const len = Math.hypot(dx, dz);
     if (len < 1) return;
     const yaw = Math.atan2(dx, dz);
-    const mx = (na.x + nb.x) * 0.5;
-    const mz = (na.z + nb.z) * 0.5;
-    const my = Math.max(0.05, (physics.groundHeightAt(na.x, na.z) + physics.groundHeightAt(nb.x, nb.z)) * 0.5 + 0.04);
 
     const mat =
       rd.surface === 'village_dirt'
@@ -202,27 +275,29 @@ export function buildDistrictMap(
           ? kharanjaMat
           : asphaltTownMat;
 
-    const roadMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(rd.width, 0.14, len + 1.2)), mat);
-    roadMesh.position.set(mx, my, mz);
-    roadMesh.rotation.y = yaw;
+    const roadMesh = new THREE.Mesh(
+      trackGeo(buildTerrainRibbon(na.x, na.z, nb.x, nb.z, rd.width, 0.08, 0, 0.085)),
+      mat
+    );
     roadMesh.receiveShadow = true;
     roadChunk.add(roadMesh);
 
     if (rd.hasCurbs) {
       for (const side of [-1, 1]) {
-        const cx = mx + Math.cos(yaw) * side * (rd.width * 0.5 + 0.25);
-        const cz = mz - Math.sin(yaw) * side * (rd.width * 0.5 + 0.25);
-        const curb = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.45, 0.26, len + 0.8)), curbMat);
-        curb.position.set(cx, my + 0.06, cz);
-        curb.rotation.y = yaw;
+        const curb = new THREE.Mesh(
+          trackGeo(buildTerrainRibbon(na.x, na.z, nb.x, nb.z, 0.48, 0.16, side * (rd.width * 0.5 + 0.24), 0.18)),
+          curbMat
+        );
+        curb.receiveShadow = true;
         roadChunk.add(curb);
       }
     }
 
     if (rd.hasDivider) {
-      const div = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.34, len)), dividerMat);
-      div.position.set(mx, my + 0.1, mz);
-      div.rotation.y = yaw;
+      const div = new THREE.Mesh(
+        trackGeo(buildTerrainRibbon(na.x, na.z, nb.x, nb.z, 0.36, 0.18, 0, 0.15)),
+        dividerMat
+      );
       roadChunk.add(div);
     }
 
@@ -236,6 +311,7 @@ export function buildDistrictMap(
         const side = i % 2 === 0 ? 1 : -1;
         const lx = px + Math.cos(yaw) * side * (rd.width * 0.5 + 1.15);
         const lz = pz - Math.sin(yaw) * side * (rd.width * 0.5 + 1.15);
+        if (isInsideExclusion(lx, lz, 1.5)) continue;
         lampPositions.push({
           x: lx,
           y: physics.groundHeightAt(lx, lz),
@@ -253,6 +329,10 @@ export function buildDistrictMap(
         const t = i / count;
         const px = na.x + dx * t + Math.cos(yaw) * (rd.width * 0.5 + 1.55);
         const pz = na.z + dz * t - Math.sin(yaw) * (rd.width * 0.5 + 1.55);
+        if (isInsideExclusion(px, pz, 2.2)) {
+          prevPt = null;
+          continue;
+        }
         const py = physics.groundHeightAt(px, pz);
         polePositions.push({ x: px, y: py, z: pz, yaw });
         const topPt = new THREE.Vector3(px, py + 7.4, pz);
@@ -383,18 +463,80 @@ export function buildDistrictMap(
         }
       }
     } else if (fac.kind === 'pond') {
-      const bank = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(fac.w + 4.4, 0.5, fac.d + 4.4)), shared.plinthMat);
-      bank.position.y = 0.1;
-      const pool = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(fac.w, fac.d)), waterMat);
-      pool.rotation.x = -Math.PI / 2;
-      pool.position.y = 0.38;
-      fg.add(bank, pool);
-      // Ghat steps on west village-facing shore
-      for (let i = 0; i < 3; i++) {
-        const step = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 0.28, 12)), shared.concreteMat);
-        step.position.set(-fac.w * 0.5 - 0.8 + i * 0.8, 0.55 - i * 0.14, 0);
+      // Natural organic curved-shoreline Jharkhand village talab (kidney/oval shape with earthen embankment & stone walkway)
+      const makeOrganicShape = (scaleX: number, scaleZ: number, seed: number) => {
+        const s = new THREE.Shape();
+        const pts = 26;
+        for (let i = 0; i < pts; i++) {
+          const ang = (i / pts) * Math.PI * 2;
+          const wob =
+            1.0 +
+            0.14 * Math.sin(ang * 2 + seed) +
+            0.09 * Math.cos(ang * 3 - seed * 0.7) +
+            0.05 * Math.sin(ang * 5 + seed * 1.3);
+          const px = Math.cos(ang) * scaleX * wob;
+          const py = Math.sin(ang) * scaleZ * wob;
+          if (i === 0) s.moveTo(px, py);
+          else s.lineTo(px, py);
+        }
+        s.closePath();
+        return s;
+      };
+      const seed = fac.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) * 0.17;
+      const rx = fac.w * 0.48;
+      const rz = fac.d * 0.48;
+
+      const grassBermGeo = trackGeo(new THREE.ExtrudeGeometry(makeOrganicShape(rx + 2.8, rz + 2.8, seed), { depth: 0.42, bevelEnabled: true, bevelThickness: 0.18, bevelSize: 0.9, bevelSegments: 2 }));
+      grassBermGeo.rotateX(-Math.PI / 2);
+      const berm = new THREE.Mesh(grassBermGeo, grassMat);
+      berm.position.y = -0.18;
+      berm.receiveShadow = true;
+
+      const rimPathGeo = trackGeo(new THREE.ShapeGeometry(makeOrganicShape(rx + 1.5, rz + 1.5, seed), 24));
+      rimPathGeo.rotateX(-Math.PI / 2);
+      const rimPath = new THREE.Mesh(rimPathGeo, trackMat(new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
+      rimPath.position.y = 0.34;
+      rimPath.receiveShadow = true;
+
+      const bankBedGeo = trackGeo(new THREE.ShapeGeometry(makeOrganicShape(rx + 0.3, rz + 0.3, seed), 24));
+      bankBedGeo.rotateX(-Math.PI / 2);
+      const bankBed = new THREE.Mesh(bankBedGeo, trackMat(new THREE.MeshStandardMaterial({ color: 0x3b3528, roughness: 0.98 })));
+      bankBed.position.y = 0.36;
+
+      const poolGeo = trackGeo(new THREE.ShapeGeometry(makeOrganicShape(rx - 0.15, rz - 0.15, seed), 26));
+      poolGeo.rotateX(-Math.PI / 2);
+      const talabWaterMat = trackMat(new THREE.MeshStandardMaterial({
+        map: textures.waterMap,
+        color: 0x2f6860,
+        roughness: 0.22,
+        metalness: 0.28,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }));
+      const pool = new THREE.Mesh(poolGeo, talabWaterMat);
+      pool.position.y = 0.41;
+
+      // Shoreline reeds / wetland grass tufts around edges
+      const reedMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4d7c30, roughness: 0.94 }));
+      const reedGeo = trackGeo(new THREE.ConeGeometry(0.42, 1.35, 5));
+      for (let k = 0; k < 14; k++) {
+        const ang = (k / 14) * Math.PI * 2 + seed;
+        const wob = 1.0 + 0.14 * Math.sin(ang * 2 + seed) + 0.09 * Math.cos(ang * 3 - seed * 0.7);
+        const tuft = new THREE.Mesh(reedGeo, reedMat);
+        tuft.position.set(Math.cos(ang) * (rx + 0.25) * wob, 0.72, -Math.sin(ang) * (rz + 0.25) * wob);
+        tuft.scale.set(0.85 + (k % 3) * 0.25, 0.7 + (k % 2) * 0.45, 0.85);
+        fg.add(tuft);
+      }
+
+      // Stone ghat steps on west village-facing bank
+      for (let i = 0; i < 4; i++) {
+        const step = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.24, Math.min(8.5, fac.d * 0.34))), shared.concreteMat);
+        step.position.set(-rx - 0.8 + i * 0.72, 0.62 - i * 0.12, 0);
+        step.receiveShadow = true;
         fg.add(step);
       }
+      fg.add(berm, rimPath, bankBed, pool);
     } else if (fac.kind === 'school') {
       const hall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(fac.w, 4.4, fac.d)), creamMat);
       hall.position.y = 2.2;
@@ -416,21 +558,53 @@ export function buildDistrictMap(
       fg.add(hall, band, sBoard, pole, flag);
       physics.addBox(fac.id, fac.x, fac.z, fac.d, fac.w, fy + 4.8);
     } else if (fac.kind === 'temple') {
-      const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(fac.w, 0.8, fac.d)), creamMat);
-      plinth.position.y = 0.4;
-      const sanctum = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.2, 4.4, 6.0)), creamMat);
-      sanctum.position.y = 3.0;
+      // Proper Jharkhand village temple compound (inner plinth + yellow/white boundary wall + open pedestrian gate)
+      const cw = Math.max(fac.w + 3.0, 12.6);
+      const cd = Math.max(fac.d + 3.0, 12.2);
+      const court = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(cw, 0.28, cd)), trackMat(new THREE.MeshStandardMaterial({ color: 0xe6d5b8, roughness: 0.9 })));
+      court.position.y = 0.14;
+      court.receiveShadow = true;
+      const wallYel = trackMat(new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.85 }));
+      const wallWhite = whiteMat;
+      const addWall = (wx: number, wz: number, ww: number, wd: number) => {
+        const wLower = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ww, 1.35, wd)), wallYel);
+        wLower.position.set(wx, 0.68, wz);
+        wLower.castShadow = true;
+        const wTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ww + 0.08, 0.22, wd + 0.08)), wallWhite);
+        wTop.position.set(wx, 1.44, wz);
+        fg.add(wLower, wTop);
+      };
+      addWall(0, -cd * 0.5 + 0.25, cw, 0.42);
+      addWall(-cw * 0.5 + 0.25, 0, 0.42, cd);
+      addWall(cw * 0.5 - 0.25, 0, 0.42, cd);
+      addWall(-cw * 0.31, cd * 0.5 - 0.25, cw * 0.38, 0.42);
+      addWall(cw * 0.31, cd * 0.5 - 0.25, cw * 0.38, 0.42);
+      // Gate pillars & pedestrian bollards (blocks vehicles)
+      for (const gx of [-1.8, 1.8]) {
+        const pil = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.65, 2.5, 0.65)), wallWhite);
+        pil.position.set(gx, 1.25, cd * 0.5 - 0.25);
+        fg.add(pil);
+      }
+      const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.8, 0.72, 7.6)), creamMat);
+      plinth.position.set(0, 0.48, -0.8);
+      const sanctum = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.6, 4.2, 5.4)), creamMat);
+      sanctum.position.set(0, 2.9, -0.8);
       sanctum.castShadow = true;
       for (let t = 0; t < 4; t++) {
-        const sz = 5.4 - t * 1.1;
-        const tier = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sz, 1.25, sz)), t % 2 === 0 ? saffronMat : creamMat);
-        tier.position.y = 5.7 + t * 1.15;
+        const sz = 5.0 - t * 1.05;
+        const tier = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(sz, 1.15, sz)), t % 2 === 0 ? saffronMat : creamMat);
+        tier.position.set(0, 5.4 + t * 1.08, -0.8);
+        tier.castShadow = true;
         fg.add(tier);
       }
-      const kalash = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.42, 1.35, 10)), goldMat);
-      kalash.position.y = 10.6;
-      fg.add(plinth, sanctum, kalash);
-      physics.addBox(fac.id, fac.x, fac.z, 7.2, 7.0, fy + 10.5);
+      const kalash = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.38, 1.3, 10)), goldMat);
+      kalash.position.set(0, 9.9, -0.8);
+      const dhwajaPole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.05, 0.06, 2.2, 6)), goldMat);
+      dhwajaPole.position.set(0, 11.2, -0.8);
+      const dhwaja = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.1, 0.62)), saffronMat);
+      dhwaja.position.set(0.55, 11.9, -0.8);
+      fg.add(court, plinth, sanctum, kalash, dhwajaPole, dhwaja);
+      physics.addBox(fac.id, fac.x, fac.z, cw * 0.88, cd * 0.88, fy + 10.5);
     } else if (fac.kind === 'mosque') {
       const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(fac.w, 0.65, fac.d)), whiteMat);
       plinth.position.y = 0.32;
@@ -1129,22 +1303,72 @@ export function buildDistrictMap(
       fg.add(basin, cliff, curtain, mist, wBoard);
       physics.addBox(fac.id, fac.x, fac.z - fac.d * 0.35, fac.w * 0.85, 6.8, fy + 11);
     } else if (fac.kind === 'dam_reservoir') {
-      // Lakshmanpur Dam — embankment wall, spillway lip, broad calm reservoir water & signboard
-      const lake = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(fac.w, fac.d)), waterMat);
-      lake.rotation.x = -Math.PI / 2;
-      lake.position.y = 0.25;
-      const wall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(fac.w + 4, 2.2, 3.2)), shared.concreteMat);
-      wall.position.set(0, 1.0, fac.d * 0.5 + 1.0);
+      // Lakshmanpur Dam — organic curved-shoreline reservoir, earthen embankments, engineered masonry dam wall & buttresses
+      const makeReservoirShape = (rx: number, rz: number) => {
+        const s = new THREE.Shape();
+        const pts = 28;
+        for (let i = 0; i < pts; i++) {
+          const ang = (i / pts) * Math.PI * 2;
+          const wob = 1.0 + 0.16 * Math.sin(ang * 2 + 0.5) + 0.1 * Math.cos(ang * 3 - 0.8);
+          const px = Math.cos(ang) * rx * wob;
+          const py = Math.sin(ang) * rz * wob;
+          if (i === 0) s.moveTo(px, py);
+          else s.lineTo(px, py);
+        }
+        s.closePath();
+        return s;
+      };
+      const rx = fac.w * 0.5;
+      const rz = fac.d * 0.52;
+      const embGeo = trackGeo(new THREE.ExtrudeGeometry(makeReservoirShape(rx + 3.4, rz + 3.4), { depth: 0.45, bevelEnabled: true, bevelThickness: 0.22, bevelSize: 1.4, bevelSegments: 2 }));
+      embGeo.rotateX(-Math.PI / 2);
+      const emb = new THREE.Mesh(embGeo, grassMat);
+      emb.position.y = -0.15;
+      emb.receiveShadow = true;
+
+      const lakeBedGeo = trackGeo(new THREE.ShapeGeometry(makeReservoirShape(rx + 0.6, rz + 0.6), 24));
+      lakeBedGeo.rotateX(-Math.PI / 2);
+      const lakeBed = new THREE.Mesh(lakeBedGeo, trackMat(new THREE.MeshStandardMaterial({ color: 0x3b4135, roughness: 0.98 })));
+      lakeBed.position.y = 0.24;
+
+      const lakeGeo = trackGeo(new THREE.ShapeGeometry(makeReservoirShape(rx, rz), 26));
+      lakeGeo.rotateX(-Math.PI / 2);
+      const resWaterMat = trackMat(new THREE.MeshStandardMaterial({
+        map: textures.waterMap,
+        color: 0x1c6978,
+        roughness: 0.18,
+        metalness: 0.34,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }));
+      const lake = new THREE.Mesh(lakeGeo, resWaterMat);
+      lake.position.y = 0.32;
+
+      // Engineered stone-masonry dam wall with buttress piers along the north crest edge (facing access road)
+      const crestZ = -rz - 1.2;
+      const crestLen = fac.w * 0.78;
+      const wall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(crestLen, 1.8, 2.2)), trackMat(new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.88 })));
+      wall.position.set(0, 0.9, crestZ);
       wall.castShadow = true;
       wall.receiveShadow = true;
+      const rail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(crestLen, 0.22, 0.35)), shared.darkMetalMat);
+      rail.position.set(0, 2.15, crestZ - 0.85);
+      for (let p = -2; p <= 2; p++) {
+        const pier = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 2.15, 2.9)), shared.concreteMat);
+        pier.position.set(p * (crestLen / 5), 1.05, crestZ);
+        fg.add(pier);
+      }
       const dTex = createSignboardTexture(fac.name, fac.hindiName, '#0f172a', '#7dd3fc', '#0284c7', maxAnisotropy);
       disposables.push(dTex);
       const dBoard = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(9.2, 1.6, 0.22)),
+        trackGeo(new THREE.BoxGeometry(8.8, 1.5, 0.22)),
         trackMat(new THREE.MeshStandardMaterial({ map: dTex, roughness: 0.4 }))
       );
-      dBoard.position.set(0, 3.8, fac.d * 0.5 + 1.4);
-      fg.add(lake, wall, dBoard);
+      dBoard.position.set(0, 3.2, crestZ - 1.35);
+      dBoard.rotation.y = Math.PI;
+      fg.add(emb, lakeBed, lake, wall, rail, dBoard);
+      physics.addBox(fac.id + '_crest', fac.x, fac.z + crestZ, crestLen, 2.6, fy + 2.2);
     } else if (fac.kind === 'block_hq') {
       // Administrative Block Headquarters Office + signboard (reusable across all 12 Chatra blocks)
       const hall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(fac.w, 5.2, fac.d)), creamMat);
@@ -1203,7 +1427,8 @@ export function buildDistrictMap(
     );
   } else {
     const pushSafeTree = (tx: number, tz: number, sc: number) => {
-      if (isNearDistrictRoad(tx, tz, 6.0)) return;
+      if (isNearDistrictRoad(tx, tz, 6.4)) return;
+      if (isInsideExclusion(tx, tz, 3.2)) return;
       for (const h of config.houses) {
         if (Math.hypot(tx - h.x, tz - h.z) < Math.max(h.w, h.d) * 0.68 + 2.5) return;
       }

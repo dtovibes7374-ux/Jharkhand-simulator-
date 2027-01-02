@@ -10,7 +10,7 @@ const isNativeAndroidWebView =
   (Boolean((window as unknown as { JharkhandAndroid?: unknown }).JharkhandAndroid) ||
     window.location.hostname === 'appassets.androidplatform.net');
 
-if (!isNativeAndroidWebView) {
+if (import.meta.env.PROD && !isNativeAndroidWebView) {
   registerSW({ immediate: true });
 }
 

@@ -66,6 +66,7 @@ export interface ProceduralTexturePack {
   sandMap: THREE.CanvasTexture;
   brickMap: THREE.CanvasTexture;
   concreteBump: THREE.CanvasTexture;
+  terrainDisplacementMap: THREE.CanvasTexture;
   curbMap: THREE.CanvasTexture;
   roofTileMap: THREE.CanvasTexture;
   waterMap: THREE.CanvasTexture;
@@ -381,9 +382,9 @@ function buildLeafClusterTexture(maxAniso: number): THREE.CanvasTexture {
     const rot = angle + (rng() - 0.5) * 1.4;
     const rw = 22 + rng() * 16;
     const rh = 10 + rng() * 8;
-    const g = 125 + Math.floor(rng() * 85);
-    const r = Math.floor(g * (0.42 + rng() * 0.16));
-    const b = Math.floor(g * (0.28 + rng() * 0.1));
+    const g = 102 + Math.floor(rng() * 58);
+    const r = Math.floor(g * (0.56 + rng() * 0.16));
+    const b = Math.floor(g * (0.32 + rng() * 0.1));
 
     ctx.save();
     ctx.translate(lx, ly);
@@ -474,6 +475,33 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   noiseDots(cbctx, 256, 256, 4800, '#626262', '#9e9e9e', 2.6, 41);
   const concreteBump = track(finalizeTexture(cbc, 2, 2, maxAnisotropy, false));
 
+  // Lightweight seamless terrain & park displacement map (128x128 linear grayscale, Android-safe)
+  const [tdc, tdctx] = makeCanvas(128, 128);
+  const rngTd = makeRng(47);
+  tdctx.fillStyle = '#7f7f7f';
+  tdctx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 42; i++) {
+    const cx = rngTd() * 128;
+    const cy = rngTd() * 128;
+    const rad = 14 + rngTd() * 28;
+    const bright = i % 2 === 0;
+    const gr = tdctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+    gr.addColorStop(0, bright ? 'rgba(205,205,205,0.42)' : 'rgba(55,55,55,0.40)');
+    gr.addColorStop(1, 'rgba(127,127,127,0)');
+    tdctx.fillStyle = gr;
+    // Wrap drawing for seamless tiling
+    for (const ox of [-128, 0, 128]) {
+      for (const oy of [-128, 0, 128]) {
+        if (cx + ox + rad < 0 || cx + ox - rad > 128 || cy + oy + rad < 0 || cy + oy - rad > 128) continue;
+        tdctx.beginPath();
+        tdctx.arc(cx + ox, cy + oy, rad, 0, Math.PI * 2);
+        tdctx.fill();
+      }
+    }
+  }
+  noiseDots(tdctx, 128, 128, 900, '#666666', '#9a9a9a', 1.5, 49);
+  const terrainDisplacementMap = track(finalizeTexture(tdc, 3, 3, maxAnisotropy, false));
+
   // Sidewalk interlocking concrete pavers
   const [sc, sctx] = makeCanvas(256, 256);
   sctx.fillStyle = '#a3a29a';
@@ -513,25 +541,25 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   noiseDots(curbCtx, 256, 64, 500, 'rgba(0,0,0,0.12)', 'rgba(255,255,255,0.08)', 2, 71);
   const curbMap = track(finalizeTexture(curbC, 8, 1, maxAnisotropy, true));
 
-  // Grass / Jharkhand dry-green soil
+  // Grass / Jharkhand dry-olive plateau soil (tiled finely for crisp ground detail)
   const [gc, gctx] = makeCanvas(512, 512);
   const rngG = makeRng(83);
-  gctx.fillStyle = '#4e6338';
+  gctx.fillStyle = '#5a6340';
   gctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 84; i++) {
     const x = rngG() * 512;
     const y = rngG() * 512;
-    const r = 18 + rngG() * 48;
+    const r = 18 + rngG() * 52;
     const gg = gctx.createRadialGradient(x, y, 4, x, y, r);
-    gg.addColorStop(0, i % 3 === 0 ? 'rgba(118,98,60,0.34)' : 'rgba(56,84,36,0.4)');
-    gg.addColorStop(1, 'rgba(78,99,56,0)');
+    gg.addColorStop(0, i % 2 === 0 ? 'rgba(130,104,68,0.38)' : 'rgba(66,80,44,0.36)');
+    gg.addColorStop(1, 'rgba(90,99,64,0)');
     gctx.fillStyle = gg;
     gctx.beginPath();
     gctx.arc(x, y, r, 0, Math.PI * 2);
     gctx.fill();
   }
-  noiseDots(gctx, 512, 512, 6500, '#3a4e28', '#6c7e47', 2.4, 89);
-  const grassMap = track(finalizeTexture(gc, 20, 20, maxAnisotropy, true));
+  noiseDots(gctx, 512, 512, 7200, '#444c2e', '#7c7b52', 2.4, 89);
+  const grassMap = track(finalizeTexture(gc, 140, 114, maxAnisotropy, true));
 
   // Riverbank sand
   const [sndc, sndctx] = makeCanvas(256, 256);
@@ -639,6 +667,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     sandMap,
     brickMap,
     concreteBump,
+    terrainDisplacementMap,
     curbMap,
     roofTileMap,
     waterMap,

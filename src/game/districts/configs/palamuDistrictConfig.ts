@@ -387,7 +387,7 @@ const FACILITIES: FacilityDef[] = [
   { id: 'f_vlg_arch', name: 'KOYELPUR GRAM', hindiName: 'कोयलपुर ग्राम · आपका स्वागत है', kind: 'arch_gate', x: 70, z: -214, w: 13.0, d: 1.6, roadNodeId: 'plm_vlg_gate' },
   { id: 'f_vlg_pond', name: 'Koyelpur Talab', hindiName: 'कोयलपुर तालाब', kind: 'pond', x: 186, z: -292, w: 34, d: 44, roadNodeId: 'plm_vlg_ne2' },
   { id: 'f_vlg_school', name: 'Govt. Primary School', hindiName: 'राजकीय प्राथमिक विद्यालय', kind: 'school', x: 184, z: -346, w: 18, d: 10, rotY: -Math.PI * 0.5, roadNodeId: 'plm_vlg_ne2' },
-  { id: 'f_vlg_temple', name: 'Gram Devi Mandir', hindiName: 'ग्राम देवी मंदिर', kind: 'temple', x: 70, z: -234, w: 11, d: 10, rotY: Math.PI, roadNodeId: 'plm_vlg_gate' },
+  { id: 'f_vlg_temple', name: 'Gram Devi Mandir', hindiName: 'ग्राम देवी मंदिर', kind: 'temple', x: 84, z: -234, w: 11, d: 10, rotY: -Math.PI * 0.5, roadNodeId: 'plm_vlg_gate' },
   { id: 'f_vlg_mosque', name: 'Koyelpur Jama Masjid', hindiName: 'कोयलपुर जामा मस्जिद', kind: 'mosque', x: -62, z: -314, w: 12, d: 10, rotY: Math.PI * 0.5, roadNodeId: 'plm_vlg_nw2' },
   { id: 'f_vlg_tea', name: 'Bargad Chai Stall', hindiName: 'बरगद चाय दुकान', kind: 'tea_stall', x: 56, z: -252, w: 4.5, d: 3.4, rotY: 0, roadNodeId: 'plm_vlg_sq' },
   { id: 'f_vlg_well', name: 'Village Well & Handpump', hindiName: 'पंचायत कुआँ व चापाकल', kind: 'well', x: 84, z: -252, w: 3.6, d: 3.6, roadNodeId: 'plm_vlg_sq' },
